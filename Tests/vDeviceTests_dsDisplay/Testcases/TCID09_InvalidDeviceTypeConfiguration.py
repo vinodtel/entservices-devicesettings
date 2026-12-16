@@ -1,9 +1,9 @@
 """
 /**
- * @file TCID21_InvalidEdidConfiguration.py
- * @testcase TCID21_InvalidEdidConfiguration
- * @brief Reject EDID YAML containing a byte outside the 0..255 range.
- * @expected_result No HTTP acknowledgement or explicit HTTP 4xx; the EDID baseline remains unchanged.
+ * @file TCID09_InvalidDeviceTypeConfiguration.py
+ * @testcase TCID09_InvalidDeviceTypeConfiguration
+ * @brief Reject a YAML configuration with an invalid HDMI Output component key.
+ * @expected_result No HTTP acknowledgement or explicit HTTP 4xx; EDID baseline remains unchanged.
  * @failure_criteria Any other HTTP status, transport failure, or changed/unreadable EDID.
  */
 """
@@ -21,20 +21,20 @@ from DSDisplay_Helpers import (
 
 def run_test():
     start_time = time.perf_counter()
-    log_info("Running TCID21_InvalidEdidConfiguration")
+    log_info("Running TCID09_InvalidDeviceTypeConfiguration")
     try:
         reject_invalid_vcomponent_configuration(
-            "hdmioutput_invalid_edid_read.yaml",
+            "hdmioutput_invalid_device_type.yaml",
         )
     except (Unavailable, StimulusUnavailable) as exc:
-        log_warning(f"TCID21_InvalidEdidConfiguration Skipped: {exc}")
+        log_warning(f"TCID09_InvalidDeviceTypeConfiguration Skipped: {exc}")
         return SKIPPED
     except CaseFailure as exc:
-        log_error(f"TCID21_InvalidEdidConfiguration Failed: {exc}")
+        log_error(f"TCID09_InvalidDeviceTypeConfiguration Failed: {exc}")
         return False
     elapsed_time = time.perf_counter() - start_time
     log_success(log_with_timing(
-        "TCID21_InvalidEdidConfiguration Passed (EDID baseline preserved)",
+        "TCID09_InvalidDeviceTypeConfiguration Passed (EDID baseline preserved)",
         elapsed_time,
     ))
     return True

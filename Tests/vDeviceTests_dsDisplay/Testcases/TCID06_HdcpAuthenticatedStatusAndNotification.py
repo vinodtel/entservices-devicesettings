@@ -1,7 +1,7 @@
 """
 /**
- * @file TCID15_HdcpAuthenticatedStatusAndNotification.py
- * @testcase TCID15_HdcpAuthenticatedStatusAndNotification
+ * @file TCID06_HdcpAuthenticatedStatusAndNotification.py
+ * @testcase TCID06_HdcpAuthenticatedStatusAndNotification
  * @brief Exercise the HDMI Output HDCP callback path and validate the mapped HdcpProfile API.
  * @json_rpc_plugins org.rdk.HdcpProfile: register onDisplayConnectionChanged and
  *   getHDCPStatus. org.rdk.DisplaySettings: readEDID during baseline setup.
@@ -17,7 +17,7 @@
  *   ToDsHdcpStatus -> DeviceSettings HDCP callback; org.rdk.HdcpProfile.getHDCPStatus and
  *   org.rdk.HdcpProfile.onDisplayConnectionChanged provide mapped client-visible evidence.
  * @expected_result Notification method:
- *   ID_TCID15_hdcp.onDisplayConnectionChanged with params.HDCPStatus containing connected,
+ *   ID_TCID06_hdcp.onDisplayConnectionChanged with params.HDCPStatus containing connected,
  *   compliant and enabled true, integer hdcpReason, and 2.2 protocol versions.
  *   getHDCPStatus returns result.success=true and the same authenticated fields.
  * @pass_criteria Approved HDCP stimulus is dispatched, the matching notification arrives, and
@@ -59,8 +59,8 @@ def run_test():
     connection = None
     try:
         capture_edid_baseline()
-        log_info("Register for HdcpProfile onDisplayConnectionChanged (TCID15)")
-        connection = hdcp_profile_listener("TCID15")
+        log_info("Register for HdcpProfile onDisplayConnectionChanged (TCID06)")
+        connection = hdcp_profile_listener("TCID06")
 
         log_info("Post approved HDMI Output HDCP AUTHENTICATED/VERSION_2_X stimulus")
         hdcp(verify_by_event=True)
@@ -72,10 +72,10 @@ def run_test():
                 f"event={event_status}, query={query_status}"
             )
     except (Unavailable, StimulusUnavailable) as exc:
-        log_warning(f"TCID15_HdcpAuthenticatedStatusAndNotification Skipped: {exc}")
+        log_warning(f"TCID06_HdcpAuthenticatedStatusAndNotification Skipped: {exc}")
         return SKIPPED
     except CaseFailure as exc:
-        log_error(f"TCID15_HdcpAuthenticatedStatusAndNotification Failed: {exc}")
+        log_error(f"TCID06_HdcpAuthenticatedStatusAndNotification Failed: {exc}")
         return False
     finally:
         if connection is not None:
@@ -83,7 +83,7 @@ def run_test():
 
     elapsed_time = time.perf_counter() - start_time
     log_success(log_with_timing(
-        "TCID15_HdcpAuthenticatedStatusAndNotification Passed",
+        "TCID06_HdcpAuthenticatedStatusAndNotification Passed",
         elapsed_time,
     ))
     return True

@@ -1,7 +1,7 @@
 """
 /**
- * @file TCID16_RepeatedHotplugNotificationDeduplication.py
- * @testcase TCID16_RepeatedHotplugNotificationDeduplication
+ * @file TCID07_RepeatedHotplugNotificationDeduplication.py
+ * @testcase TCID07_RepeatedHotplugNotificationDeduplication
  * @brief Verify repeated connected hotplug does not replay an unchanged connection notification.
  * @precondition The connected baseline is established before listener registration.
  * @details
@@ -27,10 +27,10 @@ from DSDisplay_Helpers import (
 
 def run_test():
     start_time = time.perf_counter()
-    log_info("Running TCID16_RepeatedHotplugNotificationDeduplication")
+    log_info("Running TCID07_RepeatedHotplugNotificationDeduplication")
     try:
         baseline = capture_edid_baseline()
-        connection = listener("TCID16")
+        connection = listener("TCID07")
         try:
             expect_quiet(connection, seconds=0.5)
             for _ in range(2):
@@ -40,13 +40,13 @@ def run_test():
         finally:
             connection.close()
     except (Unavailable, StimulusUnavailable) as exc:
-        log_warning(f"TCID16_RepeatedHotplugNotificationDeduplication Skipped: {exc}")
+        log_warning(f"TCID07_RepeatedHotplugNotificationDeduplication Skipped: {exc}")
         return SKIPPED
     except CaseFailure as exc:
-        log_error(f"TCID16_RepeatedHotplugNotificationDeduplication Failed: {exc}")
+        log_error(f"TCID07_RepeatedHotplugNotificationDeduplication Failed: {exc}")
         return False
     elapsed_time = time.perf_counter() - start_time
     log_success(log_with_timing(
-        "TCID16_RepeatedHotplugNotificationDeduplication Passed", elapsed_time,
+        "TCID07_RepeatedHotplugNotificationDeduplication Passed", elapsed_time,
     ))
     return True

@@ -3,11 +3,11 @@ DS Display L3 vDevice test suite
 
 Run from this directory:
   python SuiteManager.py devicesettings
-  python SuiteManager.py devicesettings --test TCID04_DisplayAspectRatio
+  python SuiteManager.py devicesettings --test TCID02_DisplayAspectRatio
   python SuiteManager.py -t devicesettings
-  python SuiteManager.py devicesettings --test TCID09_EdidBeforeHotplugOrdering --test TCID10_DisplaySettingsRestartEdidRecovery --timing
+  python SuiteManager.py devicesettings --test TCID04_EdidBeforeHotplugOrdering --test TCID05_DisplaySettingsRestartEdidRecovery --timing
 
-The runner uses 11 explicitly selected modules from TCID01-TCID23.
+The runner uses 11 sequential modules as an explicit manifest: TCID01-TCID11.
 Missing cases fail
 explicitly; the suite does not
 import the HDMI Input test harness. Cases return True, False, or SKIPPED.
@@ -20,7 +20,7 @@ Every case activates org.rdk.DeviceSettings, then org.rdk.DisplaySettings,
 probes readEDID, runs the test, and deactivates both in reverse order even
 after a failure. Cleanup failures fail the case. Set AUTO_ACTIVATE_PLUGINS=0
 only when an external manager controls both plugins.
-TCID15 additionally activates org.rdk.HdcpProfile after DeviceSettings and
+TCID06 additionally activates org.rdk.HdcpProfile after DeviceSettings and
 before DisplaySettings.
 Controller activation/deactivation helpers use the common 40-second retry
 window. There is a configurable initialization wait after each activation.
@@ -60,12 +60,12 @@ getCurrentResolution/setCurrentResolution testcase calls have been removed.
 Workbook row | Mapped client operation                 | Testcases
   2          | Controller activation / Display init    | 01 and common setup
   3          | Controller deactivation / destruction   | common cleanup
-  4          | readEDID -> GetDisplayEdidBytes          | 09, 10, 15, 16, 23
-  5          | getDisplayAspectRatio                   | 04 and health checks
-  6          | readEDID / isConnectedDeviceRepeater     | 01, 09, 10
- 12/13       | connectedVideoDisplaysUpdated events    | 05, 16, 17, 23
- 14          | onHDCPStatusChanged / protocol callback | 15
- API mapping | HdcpProfile status/event                | 15
+  4          | readEDID -> GetDisplayEdidBytes          | 04-07, 11
+  5          | getDisplayAspectRatio                   | 02 and health checks
+  6          | readEDID / isConnectedDeviceRepeater     | 01, 04, 05
+ 12/13       | connectedVideoDisplaysUpdated events    | 03, 07, 08, 11
+ 14          | onHDCPStatusChanged / protocol callback | 06
+ API mapping | HdcpProfile status/event                | 06
 
 Notification registration uses:
   org.rdk.DisplaySettings.1.register
@@ -75,11 +75,11 @@ Matching notification:
    "params":{"connectedVideoDisplays":["HDMI0"]}}
 STOPPING uses an empty connectedVideoDisplays array. Notifications must not
 contain a request ID and must match the registered listener/event route.
-TCID15 separately registers:
+TCID06 separately registers:
   org.rdk.HdcpProfile.1.register
-  {"event":"onDisplayConnectionChanged","id":"ID_TCID15_hdcp"}
+  {"event":"onDisplayConnectionChanged","id":"ID_TCID06_hdcp"}
 and requires:
-  {"jsonrpc":"2.0","method":"ID_TCID15_hdcp.onDisplayConnectionChanged",
+  {"jsonrpc":"2.0","method":"ID_TCID06_hdcp.onDisplayConnectionChanged",
    "params":{"HDCPStatus":{"isConnected":true,"isHDCPCompliant":true,
    "isHDCPEnabled":true,"hdcpReason":<integer>,
    "supportedHDCPVersion":"2.2","receiverHDCPVersion":"2.2",
@@ -97,7 +97,7 @@ Source-qualified details for interpreting the workbook:
   - GetDisplay selects a cached output ID. getHDMIOutputIds/getHDMIOutput occur
     during backend initialization, not on every readEDID/repeater query.
     No unprovided RAFT "query IDs" command is introduced.
-  - getDisplayAspectRatio reads the current VIC. Case 04 first posts the supplied
+  - getDisplayAspectRatio reads the current VIC. Case 02 first posts the supplied
     hdmioutput_hotplug_state.yaml unchanged to RAFT to request connected=true.
     It does not inject EDID/VIC or change resolution, and
     accepts either the consistent ("4x3",0) or ("16x9",1) pair.
@@ -112,19 +112,16 @@ Source-qualified details for interpreting the workbook:
   - AVI property reads are on the output; writes are through its controller.
     The AVI setter scenario remains blocked until state/mode controls, trace
     and readback exist.
-    Case 05 validates connected-display delivery without claiming AVI setter
-    coverage. Case 16 validates duplicate connected-event suppression after an
+    Case 03 validates connected-display delivery without claiming AVI setter
+    coverage. Case 07 validates duplicate connected-event suppression after an
     established baseline.
   - Row 14 identifies onHDCPStatusChanged for dsDISPLAY_HDCPPROTOCOL_CHANGE.
-    DisplaySettings does not expose a JSON HDCP event, so TCID15 uses the
+    DisplaySettings does not expose a JSON HDCP event, so TCID06 uses the
     separately mapped HdcpProfile getHDCPStatus/onDisplayConnectionChanged API.
     HdcpProfile also subscribes to the DeviceSettings VideoPort HDCP callback;
     its event is downstream HDCP evidence but does not uniquely attribute the
     event to Display. Target logs must show
     dDisplayAIDLImpl::OnHDCPStatusChanged for direct Display-path trace.
-  - Frame-rate callback case 21 is supplemental AIDL coverage: the workbook
-    does not specify a JSON frame-rate notification, and none is invented.
-
 HDMI Output vComponent:
   HDMIOUT_VCOMPONENT_API_URL (default http://TARGET_HOST:8083/api/postKVP)
   HDMIOUT_VCOMPONENT_PORT (default 8083)
@@ -147,7 +144,7 @@ No HTTP 200 is synthesized. Empty replies do not prove HPD callbacks, state
 events, or EDID delivery; unchanged pre-existing EDID alone is not callback
 coverage. Other transport failures and HTTP errors still fail immediately.
 Frame-rate operations without verifiable results do not accept this status.
-TCID15 may accept curl 52 only after the registered HdcpProfile notification
+TCID06 may accept curl 52 only after the registered HdcpProfile notification
 provides downstream evidence for that exact HDCP stimulus.
 The supplied hdmioutput_edid_read.yaml is the normal EDID source of truth.
 The suite reads expected bytes using Python's standard library and posts the YAML file
@@ -165,7 +162,7 @@ the suite does not modify the YAML or synthesize another payload.
 Command dispatch logs the configuration, endpoint and HTTP acknowledgement.
 Missing YAMLs and rejected/failed POSTs fail explicitly.
 
-EDID-dependent cases 01, 09, 10, 15, 16, 18, 21 and 23 use the supplied
+EDID-dependent cases 01, 04-07 and 09-11 use the supplied
 hotplug and/or EDID files. No EDID-injection opt-in is required.
 After each EDID POST,
 the suite polls readEDID until the exact expected decoded bytes are returned.
@@ -184,12 +181,12 @@ Valid RAFT configurations:
   hdmioutput_hdcp_status.yaml
   hdmioutput_frame_rate_changed.yaml
 
-No invalid YAML fixture files are included. TCID18 and TCID21 post bounded
+No invalid YAML fixture files are included. TCID09 and TCID10 post bounded
 in-memory negative payloads and verify HTTP rejection plus unchanged display state.
 
-Cases 09 and 10 use executable scenarios supported by the approved fixtures:
-  09 EDID-before-hotplug callback ordering
-  10 DisplaySettings-only restart with cached EDID recovery
+Cases 04 and 05 use executable scenarios supported by the approved fixtures:
+  04 EDID-before-hotplug callback ordering
+  05 DisplaySettings-only restart with cached EDID recovery
 
 The supplied normal YAML has 256 bytes but nonzero block checksum sums
 (20 and 229 modulo 256). It is deliberately preserved, not repaired.
@@ -198,9 +195,9 @@ not be inferred from them or from HdcpRepeater=false. Any configuration
 correction must be supplied/approved for RAFT externally, not generated by this suite.
 
 Command-to-scenario mapping:
-  edid_read          01, 09, 10, 15, 16, 23
-  hotplug_state      01, 04, 05, 09, 15, 16, 23
-  hdcp_status        15
+  edid_read          01, 04-07, 11
+  hotplug_state      01-04, 06, 07, 11
+  hdcp_status        06
   frame_rate_changed approved helper available; no active testcase
 
 The supplied Output commands do not expose output stop/start, VIC injection,

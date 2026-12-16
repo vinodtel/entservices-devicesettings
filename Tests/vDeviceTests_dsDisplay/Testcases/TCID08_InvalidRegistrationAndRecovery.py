@@ -1,7 +1,7 @@
 """
 /**
- * @file TCID17_InvalidRegistrationAndRecovery.py
- * @testcase TCID17_InvalidRegistrationAndRecovery
+ * @file TCID08_InvalidRegistrationAndRecovery.py
+ * @testcase TCID08_InvalidRegistrationAndRecovery
  * @brief Check malformed registrations and verify a valid registration still succeeds.
  * @precondition Persistent event transport available; known valid event is
  *   `connectedVideoDisplaysUpdated`.
@@ -27,7 +27,7 @@ from DSDisplay_Helpers import (
 
 def run_test():
     start_time = time.perf_counter()
-    log_info("Running TCID17_InvalidRegistrationAndRecovery")
+    log_info("Running TCID08_InvalidRegistrationAndRecovery")
     try:
         for params in (
             {"event": "", "id": "ID_invalid_empty"},
@@ -35,17 +35,17 @@ def run_test():
             {"event": "connectedVideoDisplaysUpdated", "id": None},
         ):
             expect_rejected(f"{DISPLAY}.register", params)
-        connection = listener("TCID17")
+        connection = listener("TCID08")
         try:
             expect_quiet(connection, seconds=0.5)
         finally:
             connection.close()
     except (Unavailable, StimulusUnavailable) as exc:
-        log_warning(f"TCID17_InvalidRegistrationAndRecovery Skipped: {exc}")
+        log_warning(f"TCID08_InvalidRegistrationAndRecovery Skipped: {exc}")
         return SKIPPED
     except CaseFailure as exc:
-        log_error(f"TCID17_InvalidRegistrationAndRecovery Failed: {exc}")
+        log_error(f"TCID08_InvalidRegistrationAndRecovery Failed: {exc}")
         return False
     elapsed_time = time.perf_counter() - start_time
-    log_success(log_with_timing("TCID17_InvalidRegistrationAndRecovery Passed", elapsed_time))
+    log_success(log_with_timing("TCID08_InvalidRegistrationAndRecovery Passed", elapsed_time))
     return True

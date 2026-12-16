@@ -1,7 +1,7 @@
 """
 /**
- * @file TCID05_ConnectedDisplayEventDelivery.py
- * @testcase TCID05_ConnectedDisplayEventDelivery.py
+ * @file TCID03_ConnectedDisplayEventDelivery.py
+ * @testcase TCID03_ConnectedDisplayEventDelivery.py
  * @brief Validate GAME AVI application through the mapped connection notification.
  * @json_rpc_plugins org.rdk.SystemMode: getState and requestState for device_optimize.
  *   org.rdk.DisplaySettings: register for connectedVideoDisplaysUpdated.
@@ -17,7 +17,7 @@
  * @api_mapping DSDisplay API mapping.xlsx, rows 8/9:
  *   connectedVideoDisplaysUpdated -> Request(currentState) ->
  *   SetAVIContentType / SetAVIScanInformation -> output getProperty / controller setProperty.
- * @expected_result Notification method: ID_TCID05_display.connectedVideoDisplaysUpdated.
+ * @expected_result Notification method: ID_TCID03_display.connectedVideoDisplaysUpdated.
  *   params={"connectedVideoDisplays":["HDMI0"]}; no request ID.
  *   Expected non-JSON CONTENT_TYPE=3 and SCAN_INFORMATION=2.
  * @pass_criteria GAME state and the ordered disconnect/reconnect notifications are
@@ -110,8 +110,8 @@ def run_test():
         wait_for_device_optimize_state(GAME_STATE)
         log_info("SystemMode device_optimize state verified as GAME")
 
-        log_info("Register for connectedVideoDisplaysUpdated (TCID05)")
-        connection = listener("TCID05")
+        log_info("Register for connectedVideoDisplaysUpdated (TCID03)")
+        connection = listener("TCID03")
         log_info("Post HDMI Output hotplug disconnect; expect connectedVideoDisplays: []")
         hotplug(connected=False, verify_by_event=True)
         wait_for_display_update(connection, [], "disconnect")
@@ -124,17 +124,17 @@ def run_test():
             "GAME AVI setter execution and AVI property readback are not yet verifiable"
         )
     except Unavailable as exc:
-        log_warning(f"TCID05_ConnectedDisplayEventDelivery Skipped: {exc}")
+        log_warning(f"TCID03_ConnectedDisplayEventDelivery Skipped: {exc}")
         outcome = SKIPPED
     except CaseFailure as exc:
-        log_error(f"TCID05_ConnectedDisplayEventDelivery Failed: {exc}")
+        log_error(f"TCID03_ConnectedDisplayEventDelivery Failed: {exc}")
         outcome = False
     finally:
         if connection is not None:
             try:
                 connection.close()
             except Exception as exc:
-                log_error(f"TCID05 failed to close event listener: {exc}")
+                log_error(f"TCID03 failed to close event listener: {exc}")
                 outcome = False
         if original_state is not None:
             try:
@@ -144,7 +144,7 @@ def run_test():
                     wait_for_device_optimize_state(original_state)
                 log_info(f"Restored SystemMode device_optimize state: {original_state}")
             except CaseFailure as exc:
-                log_error(f"TCID05 failed to restore SystemMode state: {exc}")
+                log_error(f"TCID03 failed to restore SystemMode state: {exc}")
                 outcome = False
 
     return outcome

@@ -1,7 +1,7 @@
 """
 /**
- * @file TCID09_EdidBeforeHotplugOrdering.py
- * @testcase TCID09_EdidBeforeHotplugOrdering
+ * @file TCID04_EdidBeforeHotplugOrdering.py
+ * @testcase TCID04_EdidBeforeHotplugOrdering
  * @brief Verify EDID delivered before connected hotplug becomes readable afterward.
  * @details Post the approved EDID without readback polling, then post hotplug and poll exact bytes.
  * @expected_result readEDID returns the approved EDID after the connected stimulus.
@@ -20,18 +20,18 @@ from DSDisplay_Helpers import (
 
 def run_test():
     start_time = time.perf_counter()
-    log_info("Running TCID09_EdidBeforeHotplugOrdering")
+    log_info("Running TCID04_EdidBeforeHotplugOrdering")
     try:
         expected = post_edid_configuration()
         hotplug()
         wait_for_edid(expected)
         read_edid(expected)
     except (Unavailable, StimulusUnavailable) as exc:
-        log_warning(f"TCID09_EdidBeforeHotplugOrdering Skipped: {exc}")
+        log_warning(f"TCID04_EdidBeforeHotplugOrdering Skipped: {exc}")
         return SKIPPED
     except CaseFailure as exc:
-        log_error(f"TCID09_EdidBeforeHotplugOrdering Failed: {exc}")
+        log_error(f"TCID04_EdidBeforeHotplugOrdering Failed: {exc}")
         return False
     elapsed_time = time.perf_counter() - start_time
-    log_success(log_with_timing("TCID09_EdidBeforeHotplugOrdering Passed", elapsed_time))
+    log_success(log_with_timing("TCID04_EdidBeforeHotplugOrdering Passed", elapsed_time))
     return True
