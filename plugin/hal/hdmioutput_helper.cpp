@@ -47,6 +47,8 @@ thread_local const void* t_inCallback = nullptr;
 
 constexpr int kMaxOpenAttempts = 20;
 constexpr std::chrono::milliseconds kOpenRetryWait(50);
+constexpr std::chrono::milliseconds kCloseTimeout(1000);
+constexpr std::chrono::milliseconds kCloseRetryWait(50);
 
 } // namespace
 
@@ -310,29 +312,25 @@ HdmiOutputHelper::AcquireStatus HdmiOutputHelper::OpenSession(Entry& e) // _open
             continue;
         }
 
+        {
+            std::lock_guard<std::mutex> state(_stateLock);
+            e.controller = controller;
+        }
+
         bool registered = false;
         e.eventListenerRegistered = e.output->registerEventListener(e.eventListener, &registered).isOk() && registered;
         if (!e.eventListenerRegistered) {
             DSLOG_ERR("registerEventListener failed on HDMI output id=%d", e.id);
-            bool closed = false;
-            e.output->close(controller, &closed);
+            CloseSession(e);
             return AcquireStatus::UNAVAILABLE;
         }
 
         if (!controller->start().isOk()) {
             DSLOG_ERR("HDMIOutputController::start() failed for id=%d", e.id);
-            bool unregistered = false;
-            e.output->unregisterEventListener(e.eventListener, &unregistered);
-            e.eventListenerRegistered = false;
-            bool closed = false;
-            e.output->close(controller, &closed); // roll back READY to CLOSED
+            CloseSession(e);
             return AcquireStatus::UNAVAILABLE;
         }
 
-        {
-            std::lock_guard<std::mutex> state(_stateLock);
-            e.controller = controller;
-        }
         DSLOG_INFO("HDMI output id=%d opened and started", e.id);
         return AcquireStatus::OPENED_BY_THIS_CALL;
     }
@@ -341,39 +339,78 @@ HdmiOutputHelper::AcquireStatus HdmiOutputHelper::OpenSession(Entry& e) // _open
     return AcquireStatus::UNAVAILABLE;
 }
 
-void HdmiOutputHelper::CloseSession(Entry& e) // _openLock held
+bool HdmiOutputHelper::CloseSession(Entry& e) // _openLock held
 {
     if (e.controller != nullptr) {
-        // stop() needs STARTED and close() needs READY; other states raise EX_ILLEGAL_STATE.
-        State state = State::STARTED;
-        if (!e.output->getState(&state).isOk()) {
-            state = State::STARTED;
+        const auto deadline = std::chrono::steady_clock::now() + kCloseTimeout;
+        bool stopRequested = false;
+        bool closeRequested = false;
+        for (;;) {
+            State state = State::UNKNOWN;
+            const auto stateStatus = e.output->getState(&state);
+            if (!stateStatus.isOk()) {
+                DSLOG_ERR("getState() failed while closing HDMI output id=%d: %s",
+                    e.id, stateStatus.toString8().c_str());
+                return false;
+            }
+            if (state == State::CLOSED) {
+                break;
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                DSLOG_ERR("Timed out closing HDMI output id=%d (state=%d)",
+                    e.id, static_cast<int>(state));
+                return false;
+            }
+            if (state == State::STARTED && !stopRequested && !closeRequested) {
+                const auto stopStatus = e.controller->stop();
+                if (!stopStatus.isOk()) {
+                    DSLOG_ERR("stop() failed for HDMI output id=%d: %s",
+                        e.id, stopStatus.toString8().c_str());
+                    return false;
+                }
+                stopRequested = true;
+                continue;
+            } else if (state == State::READY && !closeRequested) {
+                bool closed = false;
+                const auto closeStatus = e.output->close(e.controller, &closed);
+                if (!closeStatus.isOk() || !closed) {
+                    DSLOG_ERR("close() failed for HDMI output id=%d: %s, closed=%d",
+                        e.id, closeStatus.toString8().c_str(), closed);
+                    return false;
+                }
+                closeRequested = true;
+                continue;
+            }
+            std::this_thread::sleep_for(kCloseRetryWait);
         }
-        if (state == State::STARTED) {
-            e.controller->stop();
-            state = State::READY;
-        }
-        if (state == State::READY) {
-            bool closed = false;
-            e.output->close(e.controller, &closed);
-        }
+
+        std::lock_guard<std::mutex> state(_stateLock);
+        e.controller.clear();
     }
     if (e.eventListenerRegistered && e.eventListener != nullptr) {
         bool unregistered = false;
-        e.output->unregisterEventListener(e.eventListener, &unregistered);
+        const auto unregisterStatus = e.output->unregisterEventListener(e.eventListener, &unregistered);
+        if (!unregisterStatus.isOk()) {
+            DSLOG_ERR("unregisterEventListener failed for HDMI output id=%d: %s",
+                e.id, unregisterStatus.toString8().c_str());
+            return false;
+        }
+        if (!unregistered) {
+            DSLOG_WARN("HDMI output event listener already absent for id=%d", e.id);
+        }
     }
     e.eventListenerRegistered = false;
     e.controllerListener.clear();
     e.eventListener.clear();
 
     std::lock_guard<std::mutex> state(_stateLock);
-    e.controller.clear();
     e.hotPlug.reset();
     e.hdcp.reset();
     e.state.reset();
     e.edid.reset();
     _edidCv.notify_all();
     DSLOG_INFO("HDMI output id=%d closed", e.id);
+    return true;
 }
 
 HdmiOutputHelper::Lease HdmiOutputHelper::Acquire(const int32_t outputId, Callbacks callbacks)
@@ -390,6 +427,12 @@ HdmiOutputHelper::Lease HdmiOutputHelper::Acquire(const int32_t outputId, Callba
         }
         Entry* e = GetOrCreateEntry(outputId);
         if (e == nullptr) {
+            return lease;
+        }
+
+        // A failed shutdown leaves ownership or listener cleanup pending without any leases.
+        if (e->refs == 0 && (e->controller != nullptr || e->eventListenerRegistered)
+            && !CloseSession(*e)) {
             return lease;
         }
 

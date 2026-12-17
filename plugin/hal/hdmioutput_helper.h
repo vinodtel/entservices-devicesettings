@@ -52,7 +52,8 @@
 // listener can be registered per output, so two components must never open the same output
 // independently. Components call Acquire(): the first caller opens and starts the output,
 // later callers for the same id attach to the already open session. The session is stopped
-// and closed when the last lease is released.
+// and closed when the last lease is released. Failed shutdowns retain ownership or pending
+// listener cleanup for the next Acquire() to retry before opening a new session.
 //
 // Must be built into a single shared object (it is implemented in hdmioutput_helper.cpp) so
 // that exactly one instance exists per process.
@@ -173,7 +174,7 @@ private:
     Entry* GetOrCreateEntry(int32_t id);
     Entry* FindEntry(int32_t id);
     AcquireStatus OpenSession(Entry& entry);
-    void CloseSession(Entry& entry);
+    bool CloseSession(Entry& entry);
     void Release(int32_t id, uint32_t token);
     void ReplayCachedState(int32_t id, Subscriber& subscriber);
 

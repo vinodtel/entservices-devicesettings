@@ -161,7 +161,7 @@ bool PopulateVideoPortConfigFromAIDL(
     for (size_t i = 0; i < outputs.size(); ++i) {
         VideoPortPortConfig portConfig;
         portConfig.videoPortType = VideoPortType::DS_VIDEO_PORT_TYPE_HDMI;
-        portConfig.videoPortIndex = outputs[i].id;
+        portConfig.videoPortIndex = static_cast<int32_t>(i);
         portConfig.connectedAudioPortType = static_cast<int32_t>(AudioPortType::AUDIO_PORT_TYPE_HDMI);
         portConfig.connectedAudioPortIndex = static_cast<int32_t>(i);
         portConfig.defaultResolution = ResolveAidlDefaultResolution(outputs[i]);
