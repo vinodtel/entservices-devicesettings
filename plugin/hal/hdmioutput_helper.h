@@ -131,6 +131,9 @@ public:
     // The first caller for an id opens the output; later callers share it. Never throws.
     Lease Acquire(int32_t outputId, Callbacks callbacks);
 
+    // Latest Hot Plug Detect state reported by the HDMI Output service.
+    bool GetCachedHotPlugState(int32_t outputId, bool& connected);
+
     // Latest sink EDID delivered by IHDMIOutputControllerListener.onEDID(). The service sends it
     // asynchronously after the hot-plug event, so a connected sink gets up to `timeout` to deliver it.
     // The cache is cleared on every hot-plug event and when the session closes.

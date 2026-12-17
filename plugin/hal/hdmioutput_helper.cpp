@@ -642,6 +642,17 @@ void HdmiOutputHelper::OnEdid(const int32_t id, const std::vector<uint8_t>& edid
     _edidCv.notify_all();
 }
 
+bool HdmiOutputHelper::GetCachedHotPlugState(const int32_t outputId, bool& connected)
+{
+    std::lock_guard<std::mutex> state(_stateLock);
+    const auto it = _entries.find(outputId);
+    if (it == _entries.end() || !it->second.hotPlug.has_value()) {
+        return false;
+    }
+    connected = *it->second.hotPlug;
+    return true;
+}
+
 HdmiOutputHelper::EdidStatus HdmiOutputHelper::GetEdid(const int32_t outputId, std::vector<uint8_t>& edid,
     const std::chrono::milliseconds timeout)
 {

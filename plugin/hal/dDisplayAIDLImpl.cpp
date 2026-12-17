@@ -676,8 +676,14 @@ void dDisplayAIDLImpl::OnStateChanged(const int32_t handle, HdmiOutput::State ol
     DSLOG_INFO("outputId=%d, oldState=%d, newState=%d", handle, static_cast<int>(oldState), static_cast<int>(newState));
     // The EDID cache is deliberately kept across STOPPING: onEDID() is not re-sent when the output is restarted.
     if (newState == HdmiOutput::State::STARTED) {
-        _dsSyncHdmiStatus(DS_HDMI_TAG_HOTPLUP, dsDISPLAY_EVENT_CONNECTED);
-        NotifyHotPlug(handle, true);
+        bool connected = false;
+        if (!HdmiOutputHelper::Instance().GetCachedHotPlugState(handle, connected)) {
+            DSLOG_WARN("No cached hot-plug state available for outputId=%d", handle);
+            return;
+        }
+        _dsSyncHdmiStatus(DS_HDMI_TAG_HOTPLUP,
+            connected ? dsDISPLAY_EVENT_CONNECTED : dsDISPLAY_EVENT_DISCONNECTED);
+        NotifyHotPlug(handle, connected);
     } else if (newState == HdmiOutput::State::STOPPING) {
         _dsSyncHdmiStatus(DS_HDMI_TAG_HOTPLUP, dsDISPLAY_EVENT_DISCONNECTED);
         NotifyHotPlug(handle, false);
