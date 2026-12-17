@@ -63,7 +63,7 @@ using Res = DisplayTVResolution;
 using Ar = DisplayVideoAspectRatio;
 using Fr = DisplayInVideoFrameRate;
 
-// CTA-861 VICs (as signalled by the sink's Short Video Descriptors) that the Display interface can express.
+// CTA-861 modes that the Display interface can express, also used to match EDID timings.
 // Names follow dVideoPortAIDLImpl so EDID resolutions line up with the platform resolution list.
 struct VicEntry {
     HdmiOutput::VIC vic;
@@ -72,30 +72,33 @@ struct VicEntry {
     DisplayVideoAspectRatio aspectRatio;
     DisplayInVideoFrameRate frameRate;
     bool interlaced;
+    uint16_t width;
+    uint16_t height;
+    uint8_t refresh;
 };
 
 const VicEntry kVicTable[] = {
-    { HdmiOutput::VIC::VIC2_720_480_P_60_4_3,        "480p",    Res::DS_DISPLAY_RESOLUTION_480P,    Ar::DS_DISPLAY_ASPECT_RATIO_4X3,  Fr::DS_DISPLAY_FRAMERATE_60, false },
-    { HdmiOutput::VIC::VIC3_720_480_P_60_16_9,       "480p",    Res::DS_DISPLAY_RESOLUTION_480P,    Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, false },
-    { HdmiOutput::VIC::VIC6_720_1440_480_I_60_4_3,   "480i",    Res::DS_DISPLAY_RESOLUTION_480I,    Ar::DS_DISPLAY_ASPECT_RATIO_4X3,  Fr::DS_DISPLAY_FRAMERATE_60, true  },
-    { HdmiOutput::VIC::VIC7_720_1440_480_I_60_16_9,  "480i",    Res::DS_DISPLAY_RESOLUTION_480I,    Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, true  },
-    { HdmiOutput::VIC::VIC17_720_576_P_50_4_3,       "576p50",  Res::DS_DISPLAY_RESOLUTION_576P50,  Ar::DS_DISPLAY_ASPECT_RATIO_4X3,  Fr::DS_DISPLAY_FRAMERATE_50, false },
-    { HdmiOutput::VIC::VIC18_720_576_P_50_16_9,      "576p50",  Res::DS_DISPLAY_RESOLUTION_576P50,  Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, false },
-    { HdmiOutput::VIC::VIC21_720_1440_576_I_50_4_3,  "576i",    Res::DS_DISPLAY_RESOLUTION_576I,    Ar::DS_DISPLAY_ASPECT_RATIO_4X3,  Fr::DS_DISPLAY_FRAMERATE_50, true  },
-    { HdmiOutput::VIC::VIC22_720_1440_576_I_50_16_9, "576i",    Res::DS_DISPLAY_RESOLUTION_576I,    Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, true  },
-    { HdmiOutput::VIC::VIC4_1280_720_P_60_16_9,      "720p",    Res::DS_DISPLAY_RESOLUTION_720P,    Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, false },
-    { HdmiOutput::VIC::VIC19_1280_720_P_50_16_9,     "720p50",  Res::DS_DISPLAY_RESOLUTION_720P50,  Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, false },
-    { HdmiOutput::VIC::VIC5_1920_1080_I_60_16_9,     "1080i",   Res::DS_DISPLAY_RESOLUTION_1080I,   Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, true  },
-    { HdmiOutput::VIC::VIC20_1920_1080_I_50_16_9,    "1080i50", Res::DS_DISPLAY_RESOLUTION_1080I50, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, true  },
-    { HdmiOutput::VIC::VIC16_1920_1080_P_60_16_9,    "1080p",   Res::DS_DISPLAY_RESOLUTION_1080P,   Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, false },
-    { HdmiOutput::VIC::VIC32_1920_1080_P_24_16_9,    "1080p24", Res::DS_DISPLAY_RESOLUTION_1080P24, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_24, false },
-    { HdmiOutput::VIC::VIC34_1920_1080_P_30_16_9,    "1080p30", Res::DS_DISPLAY_RESOLUTION_1080P30, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_30, false },
-    { HdmiOutput::VIC::VIC31_1920_1080_P_50_16_9,    "1080p50", Res::DS_DISPLAY_RESOLUTION_1080P50, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, false },
-    { HdmiOutput::VIC::VIC93_3840_2160_P_24_16_9,    "2160p24", Res::DS_DISPLAY_RESOLUTION_2160P24, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_24, false },
-    { HdmiOutput::VIC::VIC94_3840_2160_P_25_16_9,    "2160p25", Res::DS_DISPLAY_RESOLUTION_2160P25, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_25, false },
-    { HdmiOutput::VIC::VIC95_3840_2160_P_30_16_9,    "2160p30", Res::DS_DISPLAY_RESOLUTION_2160P30, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_30, false },
-    { HdmiOutput::VIC::VIC96_3840_2160_P_50_16_9,    "2160p50", Res::DS_DISPLAY_RESOLUTION_2160P50, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, false },
-    { HdmiOutput::VIC::VIC97_3840_2160_P_60_16_9,    "2160p",   Res::DS_DISPLAY_RESOLUTION_2160P60, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, false },
+    { HdmiOutput::VIC::VIC2_720_480_P_60_4_3,        "480p",    Res::DS_DISPLAY_RESOLUTION_480P,    Ar::DS_DISPLAY_ASPECT_RATIO_4X3,  Fr::DS_DISPLAY_FRAMERATE_60, false, 720, 480, 60 },
+    { HdmiOutput::VIC::VIC3_720_480_P_60_16_9,       "480p",    Res::DS_DISPLAY_RESOLUTION_480P,    Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, false, 720, 480, 60 },
+    { HdmiOutput::VIC::VIC6_720_1440_480_I_60_4_3,   "480i",    Res::DS_DISPLAY_RESOLUTION_480I,    Ar::DS_DISPLAY_ASPECT_RATIO_4X3,  Fr::DS_DISPLAY_FRAMERATE_60, true, 720, 480, 60 },
+    { HdmiOutput::VIC::VIC7_720_1440_480_I_60_16_9,  "480i",    Res::DS_DISPLAY_RESOLUTION_480I,    Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, true, 720, 480, 60 },
+    { HdmiOutput::VIC::VIC17_720_576_P_50_4_3,       "576p50",  Res::DS_DISPLAY_RESOLUTION_576P50,  Ar::DS_DISPLAY_ASPECT_RATIO_4X3,  Fr::DS_DISPLAY_FRAMERATE_50, false, 720, 576, 50 },
+    { HdmiOutput::VIC::VIC18_720_576_P_50_16_9,      "576p50",  Res::DS_DISPLAY_RESOLUTION_576P50,  Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, false, 720, 576, 50 },
+    { HdmiOutput::VIC::VIC21_720_1440_576_I_50_4_3,  "576i",    Res::DS_DISPLAY_RESOLUTION_576I,    Ar::DS_DISPLAY_ASPECT_RATIO_4X3,  Fr::DS_DISPLAY_FRAMERATE_50, true, 720, 576, 50 },
+    { HdmiOutput::VIC::VIC22_720_1440_576_I_50_16_9, "576i",    Res::DS_DISPLAY_RESOLUTION_576I,    Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, true, 720, 576, 50 },
+    { HdmiOutput::VIC::VIC4_1280_720_P_60_16_9,      "720p",    Res::DS_DISPLAY_RESOLUTION_720P,    Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, false, 1280, 720, 60 },
+    { HdmiOutput::VIC::VIC19_1280_720_P_50_16_9,     "720p50",  Res::DS_DISPLAY_RESOLUTION_720P50,  Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, false, 1280, 720, 50 },
+    { HdmiOutput::VIC::VIC5_1920_1080_I_60_16_9,     "1080i",   Res::DS_DISPLAY_RESOLUTION_1080I,   Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, true, 1920, 1080, 60 },
+    { HdmiOutput::VIC::VIC20_1920_1080_I_50_16_9,    "1080i50", Res::DS_DISPLAY_RESOLUTION_1080I50, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, true, 1920, 1080, 50 },
+    { HdmiOutput::VIC::VIC16_1920_1080_P_60_16_9,    "1080p",   Res::DS_DISPLAY_RESOLUTION_1080P,   Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, false, 1920, 1080, 60 },
+    { HdmiOutput::VIC::VIC32_1920_1080_P_24_16_9,    "1080p24", Res::DS_DISPLAY_RESOLUTION_1080P24, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_24, false, 1920, 1080, 24 },
+    { HdmiOutput::VIC::VIC34_1920_1080_P_30_16_9,    "1080p30", Res::DS_DISPLAY_RESOLUTION_1080P30, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_30, false, 1920, 1080, 30 },
+    { HdmiOutput::VIC::VIC31_1920_1080_P_50_16_9,    "1080p50", Res::DS_DISPLAY_RESOLUTION_1080P50, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, false, 1920, 1080, 50 },
+    { HdmiOutput::VIC::VIC93_3840_2160_P_24_16_9,    "2160p24", Res::DS_DISPLAY_RESOLUTION_2160P24, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_24, false, 3840, 2160, 24 },
+    { HdmiOutput::VIC::VIC94_3840_2160_P_25_16_9,    "2160p25", Res::DS_DISPLAY_RESOLUTION_2160P25, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_25, false, 3840, 2160, 25 },
+    { HdmiOutput::VIC::VIC95_3840_2160_P_30_16_9,    "2160p30", Res::DS_DISPLAY_RESOLUTION_2160P30, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_30, false, 3840, 2160, 30 },
+    { HdmiOutput::VIC::VIC96_3840_2160_P_50_16_9,    "2160p50", Res::DS_DISPLAY_RESOLUTION_2160P50, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_50, false, 3840, 2160, 50 },
+    { HdmiOutput::VIC::VIC97_3840_2160_P_60_16_9,    "2160p",   Res::DS_DISPLAY_RESOLUTION_2160P60, Ar::DS_DISPLAY_ASPECT_RATIO_16X9, Fr::DS_DISPLAY_FRAMERATE_60, false, 3840, 2160, 60 },
 };
 
 const VicEntry* FindVic(const int32_t vic)
@@ -180,7 +183,135 @@ struct ParsedEdid {
     std::vector<DisplayVideoPortResolution> resolutions;
 };
 
-// Parses the base block and the CTA-861 extension blocks (HDMI VSDB + Short Video Descriptors) of a raw EDID.
+void AddResolution(const VicEntry& entry, ParsedEdid& parsed)
+{
+    for (const auto& existing : parsed.resolutions) {
+        if (existing.name == entry.name) {
+            return;
+        }
+    }
+    DisplayVideoPortResolution resolution;
+    resolution.name = entry.name;
+    resolution.pixelResolution = entry.resolution;
+    resolution.aspectRatio = entry.aspectRatio;
+    resolution.stereoScopicMode = DisplayInVideoStereoScopicMode::DS_DISPLAY_SSMODE_2D;
+    resolution.frameRate = entry.frameRate;
+    resolution.interlaced = entry.interlaced;
+    parsed.resolutions.push_back(resolution);
+}
+
+void AddTiming(const uint32_t width, const uint32_t height, const uint32_t refreshMilliHz,
+    const bool interlaced, const bool widescreen, ParsedEdid& parsed)
+{
+    for (const auto& entry : kVicTable) {
+        const uint32_t nominalRate = entry.refresh * 1000;
+        const uint32_t difference = refreshMilliHz > nominalRate
+            ? refreshMilliHz - nominalRate : nominalRate - refreshMilliHz;
+        // Allow clock rounding and the 1000/1001 variants, not adjacent integer rates.
+        if (entry.width == width && entry.height == height && entry.interlaced == interlaced
+            && difference <= nominalRate / 200
+            && (width != 720 || (entry.aspectRatio == Ar::DS_DISPLAY_ASPECT_RATIO_16X9) == widescreen)) {
+            AddResolution(entry, parsed);
+            return;
+        }
+    }
+}
+
+void ParseDetailedTiming(const uint8_t* timing, ParsedEdid& parsed)
+{
+    const uint32_t pixelClock = timing[0] | (timing[1] << 8);
+    if (pixelClock == 0) {
+        return; // A monitor descriptor or unused slot, not a timing.
+    }
+    uint32_t width = timing[2] | ((timing[4] & 0xF0) << 4);
+    const uint32_t horizontalBlanking = timing[3] | ((timing[4] & 0x0F) << 8);
+    uint32_t height = timing[5] | ((timing[7] & 0xF0) << 4);
+    const uint32_t verticalBlanking = timing[6] | ((timing[7] & 0x0F) << 8);
+    if (width == 0 || height == 0 || horizontalBlanking == 0 || verticalBlanking == 0) {
+        DSLOG_WARN("Ignoring invalid EDID detailed timing");
+        return;
+    }
+    const bool interlaced = (timing[17] & 0x80) != 0;
+    const uint32_t horizontalTotal = width + horizontalBlanking;
+    // Interlaced DTDs encode vertical values per field, including a half-line.
+    const uint32_t verticalTotal = (height + verticalBlanking) * (interlaced ? 2 : 1)
+        + (interlaced ? 1 : 0);
+    const uint32_t refreshMilliHz = static_cast<uint32_t>(
+        static_cast<uint64_t>(pixelClock) * 10000000 * (interlaced ? 2 : 1)
+        / (static_cast<uint64_t>(horizontalTotal) * verticalTotal));
+    if (interlaced) {
+        height *= 2;
+        // SD interlaced CTA timings may encode pixel repetition in the DTD.
+        if (width == 1440 && (height == 480 || height == 576)) {
+            width /= 2;
+        }
+    }
+    const uint32_t imageWidth = timing[12] | ((timing[14] & 0xF0) << 4);
+    const uint32_t imageHeight = timing[13] | ((timing[14] & 0x0F) << 8);
+    // Choose the nearer TV aspect ratio, allowing for millimetre rounding.
+    const bool widescreen = imageHeight != 0 && imageWidth * 9 > imageHeight * 14;
+    AddTiming(width, height, refreshMilliHz, interlaced, widescreen, parsed);
+}
+
+void ParseStandardTiming(const uint8_t* timing, const bool aspect16x10, ParsedEdid& parsed)
+{
+    if (timing[0] <= 1) {
+        return; // 01 01 denotes an unused entry; zero is reserved.
+    }
+    const uint32_t width = (timing[0] + 31) * 8;
+    uint32_t height = 0;
+    switch (timing[1] >> 6) {
+    case 0: height = aspect16x10 ? width * 10 / 16 : width; break;
+    case 1: height = width * 3 / 4; break;
+    case 2: height = width * 4 / 5; break;
+    case 3: height = width * 9 / 16; break;
+    }
+    AddTiming(width, height, ((timing[1] & 0x3F) + 60) * 1000, false,
+        (timing[1] >> 6) == 3, parsed);
+}
+
+void ParseEdidTimings(const std::vector<uint8_t>& raw, ParsedEdid& parsed)
+{
+    const bool aspect16x10 = raw[18] > 1 || (raw[18] == 1 && raw[19] >= 3);
+    // Established Timings I/II and III contain only PC modes absent from DisplayTVResolution.
+    for (size_t offset = 38; offset < 54; offset += 2) {
+        ParseStandardTiming(raw.data() + offset, aspect16x10, parsed);
+    }
+    for (size_t offset = 54; offset + 18 <= 126; offset += 18) {
+        const uint8_t* descriptor = raw.data() + offset;
+        ParseDetailedTiming(descriptor, parsed);
+        if (descriptor[0] == 0 && descriptor[1] == 0 && descriptor[2] == 0 && descriptor[3] == 0xFA) {
+            for (size_t pos = 5; pos < 17; pos += 2) {
+                ParseStandardTiming(descriptor + pos, aspect16x10, parsed);
+            }
+        }
+    }
+    for (size_t ext = 1; ext <= raw[126] && (ext + 1) * kEdidBlockSize <= raw.size(); ++ext) {
+        const uint8_t* block = raw.data() + ext * kEdidBlockSize;
+        if (block[0] == 0x02 && block[2] >= 4 && block[2] <= 127) {
+            for (size_t offset = block[2]; offset + 18 <= 127; offset += 18) {
+                ParseDetailedTiming(block + offset, parsed);
+            }
+        } else if (block[0] == 0x10 && block[1] == 1) {
+            // VTB-EXT: detailed timings, three-byte CVT codes, then standard timings.
+            const size_t detailedEnd = 5 + block[2] * 18;
+            const size_t standardStart = detailedEnd + block[3] * 3;
+            const size_t standardEnd = standardStart + block[4] * 2;
+            if (standardEnd > 127) {
+                DSLOG_WARN("Ignoring invalid EDID VTB timing counts");
+                continue;
+            }
+            for (size_t offset = 5; offset < detailedEnd; offset += 18) {
+                ParseDetailedTiming(block + offset, parsed);
+            }
+            for (size_t offset = standardStart; offset < standardEnd; offset += 2) {
+                ParseStandardTiming(block + offset, aspect16x10, parsed);
+            }
+        }
+    }
+}
+
+// Parses base/extension timings and CTA-861 video/vendor data blocks of a raw EDID.
 bool ParseEdid(const std::vector<uint8_t>& raw, ParsedEdid& parsed)
 {
     static const uint8_t kHeader[8] = { 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00 };
@@ -235,23 +366,7 @@ bool ParseEdid(const std::vector<uint8_t>& raw, ParsedEdid& parsed)
                     if (entry == nullptr) {
                         continue;
                     }
-                    bool duplicate = false;
-                    for (const auto& existing : parsed.resolutions) {
-                        if (existing.name == entry->name) {
-                            duplicate = true;
-                            break;
-                        }
-                    }
-                    if (!duplicate) {
-                        DisplayVideoPortResolution resolution;
-                        resolution.name = entry->name;
-                        resolution.pixelResolution = entry->resolution;
-                        resolution.aspectRatio = entry->aspectRatio;
-                        resolution.stereoScopicMode = DisplayInVideoStereoScopicMode::DS_DISPLAY_SSMODE_2D;
-                        resolution.frameRate = entry->frameRate;
-                        resolution.interlaced = entry->interlaced;
-                        parsed.resolutions.push_back(resolution);
-                    }
+                    AddResolution(*entry, parsed);
                 }
             } else if (tag == 0x03 && length >= 3) {
                 // IEEE OUI is stored least significant byte first: 00-0C-03 (HDMI) and C4-5D-D8 (HDMI Forum).
@@ -270,6 +385,8 @@ bool ParseEdid(const std::vector<uint8_t>& raw, ParsedEdid& parsed)
             pos += 1 + length;
         }
     }
+
+    ParseEdidTimings(raw, parsed);
 
     // Narrow the sink's list down to resolutions the platform can output, as the legacy HAL path does.
     std::vector<VideoPortResolution> platformResolutions;

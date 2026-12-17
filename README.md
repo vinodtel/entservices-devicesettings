@@ -21,3 +21,4 @@ The repository follows the same split as the frontpanel component architecture:
 
 - The component is built from the repository root through the top-level `CMakeLists.txt`.
 - New plugin flags or workflow changes should be mirrored in the build scripts when the component matrix changes.
+- The Display AIDL backend collects sink resolutions from CTA video descriptors, base/CTA/VTB detailed timings, and base/VTB standard timings (including additional standard timing descriptors). Only modes expressible by the Display TV-resolution interface are included, then filtered against platform output capabilities. Established PC timings have no equivalent in that interface and are not reported as TV modes.
