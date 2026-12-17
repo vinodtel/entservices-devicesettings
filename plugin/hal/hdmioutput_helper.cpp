@@ -523,14 +523,16 @@ void HdmiOutputHelper::ReplayCachedState(const int32_t id, Subscriber& subscribe
         stateValue = it->second.state;
     }
     try {
-        if (hotPlug.has_value() && subscriber.cb.onHotPlug) {
-            subscriber.cb.onHotPlug(id, *hotPlug);
+        if (stateValue.has_value() && subscriber.cb.onStateChanged) {
+            subscriber.cb.onStateChanged(id, stateValue->first, stateValue->second);
         }
         if (hdcp.has_value() && subscriber.cb.onHdcpStatus) {
             subscriber.cb.onHdcpStatus(id, hdcp->first, hdcp->second);
         }
-        if (stateValue.has_value() && subscriber.cb.onStateChanged) {
-            subscriber.cb.onStateChanged(id, stateValue->first, stateValue->second);
+        // A cached state transition may predate the latest sink change. Apply the current
+        // hot-plug value last so it remains authoritative for connectivity.
+        if (hotPlug.has_value() && subscriber.cb.onHotPlug) {
+            subscriber.cb.onHotPlug(id, *hotPlug);
         }
     } catch (...) {
         DSLOG_ERR("exception in HDMI output replay callback (ignored)");
