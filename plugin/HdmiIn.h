@@ -33,6 +33,7 @@
 #include "DeviceSettingsTypes.h"
 #include "hal/dHdmiInImpl.h"
 #include "hal/dHdmiInAIDLImpl.h"
+#include "HalFactoryUtility.h"
 
 class HdmiIn {
     using IPlatform = hal::dHdmiIn::IPlatform;
@@ -115,7 +116,8 @@ public:
         std::shared_ptr<IPlatform> impl;
 
         // Try to use AIDL implementation if available
-        if (dHdmiInAIDLImpl::IsHdmiInAIDLServiceAvailable()) {
+        if (HalFactoryUtility::isAidlServiceAvailable(android::String16(
+            com::rdk::hal::hdmiinput::IHDMIInputManager::serviceName().c_str()))) {
             LOGINFO("HdmiIn::Create - AIDL HAL is available, using dHdmiInAIDLImpl");
             impl = std::make_shared<dHdmiInAIDLImpl>();
         } else {

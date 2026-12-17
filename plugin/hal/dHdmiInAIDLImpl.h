@@ -1440,23 +1440,4 @@ public:
         DSLOG_INFO("GetVRRStatus: port=%d, vrrType=%d (AIDL)", (int)hdmiPort, vrrType);
         return WPEFramework::Core::ERROR_NONE;
     }
-
-    static bool IsHdmiInAIDLServiceAvailable()
-    {
-        DSLOG_INFO("dHdmiInAIDLImpl: Checking AIDL HAL availability");
-        try {
-            ProcessState::self()->startThreadPool();
-            sp<android::IServiceManager> sm = defaultServiceManager();
-            if (!sm) return false;
-            // checkService is non-blocking, unlike getService which waits with timeout.
-            sp<android::IBinder> binder = sm->checkService(
-                String16(IHDMIInputManager::serviceName().c_str()));
-            bool available = (binder != nullptr);
-            DSLOG_INFO("dHdmiInAIDLImpl: AIDL service %s", available ? "available" : "not available");
-            return available;
-        } catch (...) {
-            DSLOG_ERR("dHdmiInAIDLImpl: Exception checking AIDL availability");
-            return false;
-        }
-    }
 };
