@@ -438,8 +438,12 @@ class _WebSocket:
             connection.close()
             raise
 
-    def _fill(self, count):
+    def _fill(self, count, deadline):
         while len(self.buffer) < count:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise socket.timeout("WebSocket receive deadline expired")
+            self.connection.settimeout(remaining)
             chunk = self.connection.recv(max(4096, count - len(self.buffer)))
             if not chunk:
                 raise ConnectionError("WebSocket connection closed")
@@ -449,17 +453,17 @@ class _WebSocket:
     def has_incomplete_message(self):
         return bool(self.buffer) or self._message_opcode is not None
 
-    def _receive_frame(self):
-        self._fill(2)
+    def _receive_frame(self, deadline):
+        self._fill(2, deadline)
         first, second = self.buffer[:2]
         offset = 2
         length = second & 127
         if length == 126:
-            self._fill(offset + 2)
+            self._fill(offset + 2, deadline)
             length = struct.unpack("!H", self.buffer[offset:offset + 2])[0]
             offset += 2
         elif length == 127:
-            self._fill(offset + 8)
+            self._fill(offset + 8, deadline)
             length = struct.unpack("!Q", self.buffer[offset:offset + 8])[0]
             offset += 8
         if length > 1024 * 1024:
@@ -467,11 +471,11 @@ class _WebSocket:
 
         mask = None
         if second & 0x80:
-            self._fill(offset + 4)
+            self._fill(offset + 4, deadline)
             mask = bytes(self.buffer[offset:offset + 4])
             offset += 4
 
-        self._fill(offset + length)
+        self._fill(offset + length, deadline)
         data = bytes(self.buffer[offset:offset + length])
         del self.buffer[:offset + length]
         if mask:
@@ -497,9 +501,11 @@ class _WebSocket:
             bytes(header) + mask + bytes(v ^ mask[i % 4] for i, v in enumerate(payload))
         )
 
-    def receive(self):
+    def receive(self, deadline):
         while True:
-            first, data = self._receive_frame()
+            if time.monotonic() >= deadline:
+                raise socket.timeout("WebSocket receive deadline expired")
+            first, data = self._receive_frame(deadline)
             opcode = first & 15
             if opcode == 8:
                 raise ConnectionError("WebSocket closed")
@@ -572,9 +578,8 @@ class JsonRpcEventListener:
             return None
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            self._socket.connection.settimeout(max(.01, deadline - time.monotonic()))
             try:
-                message = self._socket.receive()
+                message = self._socket.receive(deadline)
             except socket.timeout:
                 if self._socket.has_incomplete_message:
                     raise ConnectionError(

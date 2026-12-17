@@ -145,7 +145,6 @@ def hotplug(connected=True, verify_by_event=False):
     if connected:
         return _post(
             "hdmioutput_hotplug_state.yaml",
-            verify_by_readback=not verify_by_event,
             verify_by_event=verify_by_event,
         )
     return _post_payload(

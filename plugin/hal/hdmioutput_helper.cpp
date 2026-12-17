@@ -613,12 +613,12 @@ HdmiOutputHelper::EdidStatus HdmiOutputHelper::GetEdid(const int32_t outputId, s
     if (it == _entries.end()) {
         return EdidStatus::TIMEOUT;
     }
+    if (it->second.hotPlug.has_value() && !*it->second.hotPlug) {
+        return EdidStatus::DISCONNECTED;
+    }
     if (it->second.edid.has_value()) {
         edid = *it->second.edid;
         return EdidStatus::AVAILABLE;
-    }
-    if (it->second.hotPlug.has_value() && !*it->second.hotPlug) {
-        return EdidStatus::DISCONNECTED;
     }
     return EdidStatus::TIMEOUT;
 }
