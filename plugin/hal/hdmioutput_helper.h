@@ -35,6 +35,7 @@
 #include <com/rdk/hal/hdmioutput/PlatformCapabilities.h>
 #include <com/rdk/hal/hdmioutput/State.h>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -173,7 +174,15 @@ private:
         std::map<uint32_t, std::shared_ptr<Subscriber>> subs;
     };
 
+    class DeathWatcher;
+
     bool EnsureManager();
+    // Binder death handling: the watcher and DEAD_OBJECT replies bump _deathGeneration, and the
+    // next operation holding _openLock drops the cached proxies and sessions (see ApplyDeath()).
+    bool NoteStatus(const android::binder::Status& status);
+    void LinkDeath(const android::sp<android::IBinder>& binder);
+    void ApplyDeath();
+    void ResetEntrySession(Entry& entry, bool dropOutput); // _openLock held
     Entry* GetOrCreateEntry(int32_t id);
     Entry* FindEntry(int32_t id);
     AcquireStatus OpenSession(Entry& entry);
@@ -196,6 +205,9 @@ private:
     // Lock order: _openLock, then _stateLock. Binder callbacks only take _stateLock.
 
     android::sp<Manager> _manager;       // guarded by _openLock
+    android::sp<android::IBinder::DeathRecipient> _deathWatcher; // guarded by _openLock
+    std::atomic<uint32_t> _deathGeneration{0};
+    uint32_t _handledGeneration = 0;     // guarded by _openLock
     std::map<int32_t, Entry> _entries;   // structure guarded by _openLock and _stateLock
     uint32_t _nextToken = 0;             // guarded by _stateLock
     std::condition_variable _edidCv;     // used with _stateLock; signalled on EDID, hot-plug and close
