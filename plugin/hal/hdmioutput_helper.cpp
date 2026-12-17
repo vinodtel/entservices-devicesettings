@@ -419,6 +419,7 @@ HdmiOutputHelper::Lease HdmiOutputHelper::Acquire(const int32_t outputId, Callba
     lease._id = outputId;
 
     std::shared_ptr<Subscriber> subscriber;
+    std::unique_lock<std::mutex> initialDelivery;
     {
         std::lock_guard<std::mutex> open(_openLock);
 
@@ -448,6 +449,8 @@ HdmiOutputHelper::Lease HdmiOutputHelper::Acquire(const int32_t outputId, Callba
 
         subscriber = std::make_shared<Subscriber>();
         subscriber->cb = std::move(callbacks);
+        // Lock before publication so live Binder callbacks cannot overtake the initial replay.
+        initialDelivery = std::unique_lock<std::mutex>(subscriber->callMutex);
         {
             std::lock_guard<std::mutex> state(_stateLock);
             lease._token = ++_nextToken;
@@ -460,6 +463,7 @@ HdmiOutputHelper::Lease HdmiOutputHelper::Acquire(const int32_t outputId, Callba
     }
 
     ReplayCachedState(outputId, *subscriber);
+    initialDelivery.unlock();
     return lease;
 }
 
@@ -507,8 +511,8 @@ void HdmiOutputHelper::Release(const int32_t id, const uint32_t token)
 void HdmiOutputHelper::ReplayCachedState(const int32_t id, Subscriber& subscriber)
 {
     // The service reports hot-plug only while opening, so a component that attaches later must be
-    // told the cached values. Not routed through callMutex on purpose: the lease has not been
-    // returned yet so Reset() cannot run concurrently, and the caller may hold its own lock.
+    // told the cached values. The caller holds callMutex from before subscriber publication, so
+    // live delivery through Invoke() cannot overtake this initial replay.
     std::optional<bool> hotPlug;
     std::optional<std::pair<HdcpStatus, HdcpVersion>> hdcp;
     std::optional<std::pair<State, State>> stateValue;
