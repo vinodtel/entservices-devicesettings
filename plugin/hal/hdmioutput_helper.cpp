@@ -747,7 +747,7 @@ void HdmiOutputHelper::OnHdcp(const int32_t id, const HdcpStatus status, const H
 
 void HdmiOutputHelper::OnEdid(const int32_t id, const std::vector<uint8_t>& edid)
 {
-    DSLOG_INFO("EDID received for HDMI output id=%d (%zu bytes), _entries.size()=%zu", id, edid.size(), _entries.size());
+    DSLOG_INFO("EDID received for HDMI output id=%d (%zu bytes)", id, edid.size());
     {
         std::lock_guard<std::mutex> state(_stateLock);
         auto it = _entries.find(id);
@@ -785,19 +785,15 @@ HdmiOutputHelper::EdidStatus HdmiOutputHelper::GetEdid(const int32_t outputId, s
 
     auto it = _entries.find(outputId);
     if (it == _entries.end()) {
-        DSLOG_WARN("EDID request for unknown HDMI output id=%d", outputId);
         return EdidStatus::TIMEOUT;
     }
     if (it->second.hotPlug.has_value() && !*it->second.hotPlug) {
-        DSLOG_WARN("EDID request for disconnected HDMI output id=%d", outputId);
         return EdidStatus::DISCONNECTED;
     }
     if (it->second.edid.has_value()) {
         edid = *it->second.edid;
-        DSLOG_INFO("EDID available for HDMI output id=%d (%zu bytes)", outputId, edid.size());
         return EdidStatus::AVAILABLE;
     }
-    DSLOG_WARN("EDID request for HDMI output id=%d timed out", outputId);
     return EdidStatus::TIMEOUT;
 }
 
