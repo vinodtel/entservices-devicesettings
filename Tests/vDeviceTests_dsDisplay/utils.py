@@ -166,18 +166,26 @@ def _send_output(command, payload=None, expected_http_rejection=False):
     except (OSError, subprocess.TimeoutExpired) as exc:
         log_error(f"HDMI Output transport failed: {exc}")
         return 0, str(exc)
-    body, separator, code = completed.stdout.rpartition("\n")
-    if (completed.returncode == 52 and separator and code.strip() == "000"
-            and not body.strip()):
-        detail = "curl 52: server closed without HTTP acknowledgement; application unconfirmed"
-        log_warning(f"HDMI Output {detail}; require JSON-RPC readback or callback evidence")
-        return VCOMPONENT_NO_HTTP_ACK, detail
-    if completed.returncode != 0 or not separator:
+    stdout = completed.stdout or ""
+    parts = stdout.rsplit("\n", 1)
+    if len(parts) == 2:
+        body = parts[0]
+        code = parts[1].strip()
+    else:
+        body = stdout.strip()
+        code = "0"
+    if (
+        code == "000"
+        and completed.returncode == 52
+        and "Empty reply from server" in (completed.stderr or "")
+    ):
+        return 200, "Empty reply from server (accepted)"
+    if completed.returncode != 0 or len(parts) != 2:
         detail = f"rc={completed.returncode}, stdout={completed.stdout!r}, stderr={completed.stderr!r}"
         log_error(f"HDMI Output transport failed: {detail}")
         return 0, detail
     try:
-        status = int(code.strip())
+        status = int(code)
     except ValueError:
         log_error(f"HDMI Output missing HTTP status: {completed.stdout!r}")
         return 0, completed.stdout

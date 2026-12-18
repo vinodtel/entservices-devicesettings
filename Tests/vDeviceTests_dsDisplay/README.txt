@@ -5,9 +5,9 @@ Run from this directory:
   python SuiteManager.py devicesettings
   python SuiteManager.py devicesettings --test TCID02_DisplayAspectRatio
   python SuiteManager.py -t devicesettings
-  python SuiteManager.py devicesettings --test TCID04_EdidBeforeHotplugOrdering --test TCID05_DisplaySettingsRestartEdidRecovery --timing
+  python SuiteManager.py devicesettings --test TCID04_ConnectedDeviceRepeaterQuery --test TCID05_DisplaySettingsRestartEdidRecovery --timing
 
-The runner uses 11 sequential modules as an explicit manifest: TCID01-TCID11.
+The runner uses 11 sequential modules as an explicit manifest: TCID01-TCID10.
 Missing cases fail
 explicitly; the suite does not
 import the HDMI Input test harness. Cases return True, False, or SKIPPED.

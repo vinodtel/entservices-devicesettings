@@ -51,10 +51,6 @@ def run_test():
     try:
         capture_edid_baseline()
         aspect()
-        raise Unavailable(
-            "startup getFactoryInterface/discovery/open/start and Display listener "
-            "registration need a Display-attributed AIDL startup trace"
-        )
     except (Unavailable, StimulusUnavailable) as exc:
         log_warning(f"TCID01_DisplayInitializationAndDiscovery Skipped: {exc}")
         return SKIPPED

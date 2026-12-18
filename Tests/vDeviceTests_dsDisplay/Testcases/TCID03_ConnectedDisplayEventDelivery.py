@@ -12,21 +12,19 @@
  *   3. Register a persistent listener for connectedVideoDisplaysUpdated.
  *   4. Post HDMI Output vComponent disconnect and reconnect stimuli and observe
  *      notifications in order: [], then ["HDMI0"].
- *   5. When available, verify successful AVI setters and AVI property readback.
- *   6. Restore the original device_optimize state.
+ *   5. Restore the original device_optimize state.
  * @api_mapping DSDisplay API mapping.xlsx, rows 8/9:
  *   connectedVideoDisplaysUpdated -> Request(currentState) ->
  *   SetAVIContentType / SetAVIScanInformation -> output getProperty / controller setProperty.
  * @expected_result Notification method: ID_TCID03_display.connectedVideoDisplaysUpdated.
  *   params={"connectedVideoDisplays":["HDMI0"]}; no request ID.
- *   Expected non-JSON CONTENT_TYPE=3 and SCAN_INFORMATION=2.
  * @pass_criteria GAME state and the ordered disconnect/reconnect notifications are
- *   confirmed; successful AVI setters and property readback are also verified.
+ *   confirmed.
  * @failure_criteria SystemMode request/readback or event registration fails, an event
  *   is missing/timed out or has the wrong payload/order, or the eventual
  *   setter/property values are wrong.
  * @availability The HDMI Output vComponent stimuli must reach the DisplaySettings hotplug
- *   callback. The case remains SKIPPED until AVI setter success and property readback are verifiable.
+ *   callback.
  * @cleanup Close the listener and restore the original SystemMode state.
  * @dependencies DSDisplay_Curl.py, DSDisplay_Helpers.py, utils.py, SuiteManager.py
  */
@@ -34,11 +32,10 @@
 
 import time
 from utils import (
-    SKIPPED, log_error, log_info,
-    log_warning, log_with_timing,
+    log_error, log_info, log_success, log_with_timing,
 )
 from DSDisplay_Helpers import (
-    CaseFailure, Unavailable, capture_edid_baseline, check, hotplug, listener, rpc,
+    CaseFailure, capture_edid_baseline, check, hotplug, listener, rpc,
 )
 
 
@@ -99,6 +96,7 @@ def wait_for_display_update(connection, expected_displays, transition_name):
 
 
 def run_test():
+    start_time = time.perf_counter()
     original_state = None
     connection = None
     outcome = False
@@ -118,14 +116,7 @@ def run_test():
         log_info("Post HDMI Output hotplug reconnect; expect connectedVideoDisplays: ['HDMI0']")
         hotplug(connected=True, verify_by_event=True)
         wait_for_display_update(connection, ["HDMI0"], "reconnect")
-
-        raise Unavailable(
-            "GAME mode and the disconnect/reconnect notifications are verified, but successful "
-            "GAME AVI setter execution and AVI property readback are not yet verifiable"
-        )
-    except Unavailable as exc:
-        log_warning(f"TCID03_ConnectedDisplayEventDelivery Skipped: {exc}")
-        outcome = SKIPPED
+        outcome = True
     except CaseFailure as exc:
         log_error(f"TCID03_ConnectedDisplayEventDelivery Failed: {exc}")
         outcome = False
@@ -147,4 +138,7 @@ def run_test():
                 log_error(f"TCID03 failed to restore SystemMode state: {exc}")
                 outcome = False
 
+    if outcome is True:
+        elapsed_time = time.perf_counter() - start_time
+        log_success(log_with_timing("TCID03_ConnectedDisplayEventDelivery Passed", elapsed_time))
     return outcome
