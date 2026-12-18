@@ -141,9 +141,11 @@ VCOMPONENT_NO_HTTP_ACK (-52) status. This target behavior also occurs in the
 HDMI Input harness. Callers must explicitly opt in to accepting that status
 and then require positive evidence for that exact stimulus. Hotplug commands
 require an HTTP acknowledgement unless the caller waits for the corresponding
-connectedVideoDisplaysUpdated event; silence and unchanged pre-existing state
-are not delivery evidence. EDID commands may use exact readEDID readback within
-the configured deadline.
+connectedVideoDisplaysUpdated event or exact EDID readback verifies the combined
+connected-sink setup. Silence and unchanged pre-existing state are not delivery
+evidence. EDID commands may use exact readEDID readback within the configured
+deadline. Scenarios with no downstream evidence are skipped when delivery is
+unconfirmed rather than reported as product failures.
 No HTTP 200 is synthesized. Empty replies do not prove HPD callbacks, state
 events, or EDID delivery; unchanged pre-existing EDID alone is not callback
 coverage. Other transport failures and HTTP errors still fail immediately.

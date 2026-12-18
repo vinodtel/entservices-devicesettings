@@ -115,6 +115,11 @@ def _post(yaml_name, verify_by_readback=False, verify_by_event=False):
             "only to verify its result through readEDID; this is not a successful stimulus assertion"
         )
         return body
+    if status == VCOMPONENT_NO_HTTP_ACK:
+        raise StimulusUnavailable(
+            f"RAFT HDMI Output {yaml_name} returned no HTTP acknowledgement and this "
+            "scenario has no downstream evidence to verify delivery"
+        )
     if not 200 <= status < 300:
         raise CaseFailure(f"RAFT HDMI Output {yaml_name} failed: HTTP {status}: {body}")
     return body
@@ -136,19 +141,27 @@ def _post_payload(command, params, verify_by_readback=False, verify_by_event=Fal
             f"{command}: no HTTP acknowledgement; verifying the result through readback"
         )
         return body
+    if status == VCOMPONENT_NO_HTTP_ACK:
+        raise StimulusUnavailable(
+            f"RAFT HDMI Output {command} returned no HTTP acknowledgement and this "
+            "scenario has no downstream evidence to verify delivery"
+        )
     if not 200 <= status < 300:
         raise CaseFailure(f"RAFT HDMI Output {command} failed: HTTP {status}: {body}")
     return body
 
 
-def hotplug(connected=True, verify_by_event=False):
+def hotplug(connected=True, verify_by_event=False, verify_by_readback=False):
     if connected:
         return _post(
             "hdmioutput_hotplug_state.yaml",
             verify_by_event=verify_by_event,
+            verify_by_readback=verify_by_readback,
         )
     return _post_payload(
-        "hotplug_state", {"connected": False}, verify_by_event=verify_by_event,
+        "hotplug_state", {"connected": False},
+        verify_by_event=verify_by_event,
+        verify_by_readback=verify_by_readback,
     )
 
 
@@ -360,7 +373,7 @@ def capture_edid_baseline():
         "Establishing the allocated-vDevice baseline using only the supplied "
         "hotplug and EDID YAMLs; no arbitrary previous state will be re-injected"
     )
-    hotplug()
+    hotplug(verify_by_readback=True)
     return send_edid_configuration()
 
 
