@@ -465,7 +465,7 @@ public:
 
     /** Called from DeviceSettingsImp::Configure() — deferred HAL initialisation.
      *  Mirrors old dsMgr pattern: load all persistence once, then init hardware. */
-    void InitialiseHAL()
+    void InitialiseHAL() override
     {
         if (_isInitialized) return;
         ENTRY_LOG;

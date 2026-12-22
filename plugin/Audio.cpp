@@ -26,6 +26,25 @@
 
 #include "secure_wrapper.h"
 #include "Audio.h"
+#ifdef ENABLE_AUDIO_AIDL
+#include "HalFactoryUtility.h"
+#include "hal/dAudioAIDLImpl.h"
+#include <com/rdk/hal/audiomixer/IAudioMixerManager.h>
+#endif
+
+Audio Audio::Create(INotification& parent)
+{
+    ENTRY_LOG;
+#ifdef ENABLE_AUDIO_AIDL
+    if (HalFactoryUtility::isAidlServiceAvailable(android::String16(
+            com::rdk::hal::audiomixer::IAudioMixerManager::serviceName().c_str()))) {
+        DSLOG_INFO("Using Audio AIDL HAL");
+        return Audio(parent, std::make_shared<dAudioAIDLImpl>());
+    }
+#endif
+    DSLOG_INFO("Using legacy Audio DS HAL");
+    return Audio(parent, std::make_shared<dAudioImpl>());
+}
 
 Audio::Audio(INotification& parent, std::shared_ptr<IPlatform> platform)
     : _platform(std::move(platform))

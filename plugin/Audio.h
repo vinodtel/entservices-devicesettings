@@ -73,7 +73,7 @@ public:
 
     void Platform_init();
     /** Deferred HAL init — called from DeviceSettingsImp::Configure() */
-    void InitialiseHAL() { std::static_pointer_cast<DefaultImpl>(_platform)->InitialiseHAL(); }
+    void InitialiseHAL() { platform().InitialiseHAL(); }
 
     // Audio Port Management
     uint32_t GetAudioPort(const AudioPortType type, const int32_t index, int32_t &handle);
@@ -227,7 +227,9 @@ public:
     void OnAudioOutHotPlug(AudioPortType portType, uint32_t portNumber, bool isPortConnected);
     void OnDolbyAtmosCapabilitiesChanged(DolbyAtmosCapability atmosCapability, bool status);
 
-    template <typename IMPL = DefaultImpl, typename... Args>
+    static Audio Create(INotification& parent);
+
+    template <typename IMPL, typename... Args>
     static Audio Create(INotification& parent, Args&&... args)
     {
         ENTRY_LOG;

@@ -234,6 +234,92 @@ target_link_libraries(${PLUGIN_IMPLEMENTATION} PRIVATE
     ${ANDROID_UTILS_LIBRARY})
 set_target_properties(${PLUGIN_IMPLEMENTATION} PROPERTIES CXX_STANDARD 17)
 
+# Audio AIDL is optional; use the legacy backend when the baseline is absent.
+find_path(AUDIOMIXER_AIDL_INCLUDE_DIR
+    NAMES com/rdk/hal/audiomixer/IAudioMixerManager.h
+    PATHS ${CMAKE_SYSROOT}/usr/include
+    PATH_SUFFIXES mw/audiomixer/0.3.0.0/include vendor/audiomixer/0.3.0.0/include)
+find_path(AUDIOSINK_AIDL_INCLUDE_DIR
+    NAMES com/rdk/hal/audiosink/IAudioSink.h
+    PATHS ${CMAKE_SYSROOT}/usr/include
+    PATH_SUFFIXES mw/audiosink/0.2.0.0/include vendor/audiosink/0.2.0.0/include)
+find_path(AUDIODECODER_AIDL_INCLUDE_DIR
+    NAMES com/rdk/hal/audiodecoder/IAudioDecoder.h
+    PATHS ${CMAKE_SYSROOT}/usr/include
+    PATH_SUFFIXES mw/audiodecoder/0.2.0.0/include vendor/audiodecoder/0.2.0.0/include)
+find_path(AVCLOCK_AIDL_INCLUDE_DIR
+    NAMES com/rdk/hal/avclock/IAVClock.h
+    PATHS ${CMAKE_SYSROOT}/usr/include
+    PATH_SUFFIXES mw/avclock/0.2.0.1/include vendor/avclock/0.2.0.1/include)
+find_library(AUDIOMIXER_AIDL_LIBRARY
+    NAMES audiomixer-v0.3.0.0-cpp
+    PATHS ${CMAKE_SYSROOT}/usr/lib
+    PATH_SUFFIXES mw/rdk-halif-aidl vendor/rdk-halif-aidl)
+find_library(AUDIOSINK_AIDL_LIBRARY
+    NAMES audiosink-v0.2.0.0-cpp
+    PATHS ${CMAKE_SYSROOT}/usr/lib
+    PATH_SUFFIXES mw/rdk-halif-aidl vendor/rdk-halif-aidl)
+find_library(AUDIODECODER_AIDL_LIBRARY
+    NAMES audiodecoder-v0.2.0.0-cpp
+    PATHS ${CMAKE_SYSROOT}/usr/lib
+    PATH_SUFFIXES mw/rdk-halif-aidl vendor/rdk-halif-aidl)
+find_library(AVCLOCK_AIDL_LIBRARY
+    NAMES avclock-v0.2.0.1-cpp
+    PATHS ${CMAKE_SYSROOT}/usr/lib
+    PATH_SUFFIXES mw/rdk-halif-aidl vendor/rdk-halif-aidl)
+
+if(AUDIOMIXER_AIDL_INCLUDE_DIR AND AUDIOSINK_AIDL_INCLUDE_DIR
+    AND AUDIODECODER_AIDL_INCLUDE_DIR AND AVCLOCK_AIDL_INCLUDE_DIR
+    AND AUDIOMIXER_AIDL_LIBRARY AND AUDIOSINK_AIDL_LIBRARY
+    AND AUDIODECODER_AIDL_LIBRARY AND AVCLOCK_AIDL_LIBRARY
+    AND COMMON_AIDL_INCLUDE_DIR AND COMMON_AIDL_LIBRARY
+    AND ANDROID_BINDER_INCLUDE_DIR AND ANDROID_BINDER_LIBRARY AND ANDROID_UTILS_LIBRARY)
+    message(STATUS "Enabling Audio AIDL HAL support")
+    target_sources(${PLUGIN_IMPLEMENTATION} PRIVATE hal/dAudioAIDLImpl.cpp)
+    target_compile_definitions(${PLUGIN_IMPLEMENTATION} PRIVATE ENABLE_AUDIO_AIDL)
+    target_include_directories(${PLUGIN_IMPLEMENTATION} PRIVATE
+        ${AUDIOMIXER_AIDL_INCLUDE_DIR}
+        ${AUDIOSINK_AIDL_INCLUDE_DIR}
+        ${AUDIODECODER_AIDL_INCLUDE_DIR}
+        ${AVCLOCK_AIDL_INCLUDE_DIR}
+        ${COMMON_AIDL_INCLUDE_DIR}
+        ${ANDROID_BINDER_INCLUDE_DIR})
+    target_link_libraries(${PLUGIN_IMPLEMENTATION} PRIVATE
+        ${AUDIOMIXER_AIDL_LIBRARY}
+        ${AUDIOSINK_AIDL_LIBRARY}
+        ${AUDIODECODER_AIDL_LIBRARY}
+        ${AVCLOCK_AIDL_LIBRARY}
+        ${COMMON_AIDL_LIBRARY}
+        ${ANDROID_BINDER_LIBRARY}
+        ${ANDROID_UTILS_LIBRARY})
+
+    # Isolate HAL tests from playback services and the Thunder test plugin.
+    add_executable(${NAMESPACE}AudioAIDLTests EXCLUDE_FROM_ALL
+        ${CMAKE_SOURCE_DIR}/Tests/L1Tests/tests/test_dAudioAIDLImpl.cpp
+        hal/dAudioAIDLImpl.cpp
+        Module.cpp)
+    get_target_property(AUDIO_TEST_INCLUDES ${PLUGIN_IMPLEMENTATION} INCLUDE_DIRECTORIES)
+    get_target_property(AUDIO_TEST_DEFINITIONS ${PLUGIN_IMPLEMENTATION} COMPILE_DEFINITIONS)
+    target_include_directories(${NAMESPACE}AudioAIDLTests PRIVATE ${AUDIO_TEST_INCLUDES})
+    target_compile_definitions(${NAMESPACE}AudioAIDLTests PRIVATE ${AUDIO_TEST_DEFINITIONS})
+    set_target_properties(${NAMESPACE}AudioAIDLTests PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES)
+    target_link_libraries(${NAMESPACE}AudioAIDLTests PRIVATE
+        ${NAMESPACE}Plugins::${NAMESPACE}Plugins
+        ${GLIB2_LIBRARIES}
+        ${AUDIOMIXER_AIDL_LIBRARY}
+        ${AUDIOSINK_AIDL_LIBRARY}
+        ${AUDIODECODER_AIDL_LIBRARY}
+        ${AVCLOCK_AIDL_LIBRARY}
+        ${COMMON_AIDL_LIBRARY}
+        ${ANDROID_BINDER_LIBRARY}
+        ${ANDROID_UTILS_LIBRARY})
+    get_filename_component(ANDROID_BINDER_LIBRARY_DIR "${ANDROID_BINDER_LIBRARY}" DIRECTORY)
+    set_property(TARGET ${NAMESPACE}AudioAIDLTests APPEND_STRING PROPERTY
+        LINK_FLAGS " -Wl,-rpath-link,${ANDROID_BINDER_LIBRARY_DIR}")
+else()
+    message(STATUS "Audio AIDL baseline unavailable; using legacy Audio DS HAL")
+endif()
+
 #if(RDK_SERVICES_L1_TEST OR RDK_SERVICE_L2_TEST)
 #
 #    target_compile_definitions(${PLUGIN_IMPLEMENTATION}

@@ -38,6 +38,7 @@ namespace dAudio {
 
     public:
         virtual ~IPlatform() = default;
+        virtual void InitialiseHAL() = 0;
 
         // Callback management
         virtual void setAllCallbacks(const CallbackBundle bundle) = 0;
