@@ -33,6 +33,7 @@
 
 #include "dHdmiIn.h"
 #include "utils/VideoResolutionUtils.h"
+#include "utils/HdmiInEdidAudioPolicy.h"
 #include "dsHdmiIn.h"
 #include "dsError.h"
 #include "dsHdmiInTypes.h"
@@ -801,10 +802,76 @@ private:
             m_aidlPorts[portIdx] = std::move(ctx);
             DSLOG_INFO("AIDL port %d initialised", portIdx);
         }
+
+        // DS-Audio (SetAudioAtmosOutputMode/SetSAD) changes the EDID audio policy
+        // and asks this adapter, as owner of the controllers, to re-apply the EDID.
+        hal::edid::HdmiInEdidAudioPolicy::Instance().SetWriter([this]() { return aidlReapplyAllEdids(); });
+    }
+
+    bool aidlReapplyAllEdids()
+    {
+        std::vector<int> ports;
+        {
+            std::lock_guard<std::mutex> lk(m_aidlMutex);
+            for (const auto& kv : m_aidlPorts) {
+                if (kv.second.hdmiInput && kv.second.controller) ports.push_back(kv.first);
+            }
+        }
+        if (ports.empty()) {
+            DSLOG_ERR("aidlReapplyAllEdids: no open HDMI input controllers");
+            return false;
+        }
+        bool allOk = true;
+        for (int port : ports) {
+            tv_hdmi_edid_version_t ver = (port >= 0 && port < dsHDMI_IN_PORT_MAX) ? m_edidversion[port] : HDMI_EDID_VER_20;
+            HDMIVersion aidlVersion;
+            if (!aidlMapEdidVersion(ver, &aidlVersion)) aidlVersion = HDMIVersion::HDMI_2_0;
+            if (aidlWriteEdid(port, aidlVersion) != WPEFramework::Core::ERROR_NONE) allOk = false;
+        }
+        return allOk;
+    }
+
+    // Fetches the default EDID for the version, applies the DS-Audio EDID policy and writes it.
+    uint32_t aidlWriteEdid(int port, HDMIVersion aidlVersion)
+    {
+        sp<IHDMIInput> hi;
+        sp<IHDMIInputController> ctrl;
+        {
+            std::lock_guard<std::mutex> lk(m_aidlMutex);
+            auto it = m_aidlPorts.find(port);
+            if (it == m_aidlPorts.end() || !it->second.hdmiInput || !it->second.controller) {
+                DSLOG_ERR("aidlWriteEdid: missing HDMI input or controller for port=%d", port);
+                return WPEFramework::Core::ERROR_GENERAL;
+            }
+            hi   = it->second.hdmiInput;
+            ctrl = it->second.controller;
+        }
+        std::vector<uint8_t> edidVec;
+        bool ok = false;
+        const bool defaultEdidCallOk = hi->getDefaultEDID(aidlVersion, &edidVec, &ok).isOk();
+        if (!defaultEdidCallOk || !ok || edidVec.size() < 128) {
+            DSLOG_ERR("aidlWriteEdid: getDefaultEDID failed for port=%d (callOk=%s, resultOk=%s, size=%zu)",
+                   port, defaultEdidCallOk ? "true" : "false", ok ? "true" : "false", edidVec.size());
+            return WPEFramework::Core::ERROR_GENERAL;
+        }
+        if (!hal::edid::HdmiInEdidAudioPolicy::Instance().Apply(edidVec)) {
+            DSLOG_ERR("aidlWriteEdid: failed to apply EDID audio policy for port=%d", port);
+            return WPEFramework::Core::ERROR_GENERAL;
+        }
+        ok = false;
+        const bool setEdidCallOk = ctrl->setEDID(edidVec, &ok).isOk();
+        if (!setEdidCallOk || !ok) {
+            DSLOG_ERR("aidlWriteEdid: setEDID failed for port=%d (callOk=%s, resultOk=%s, size=%zu)",
+                   port, setEdidCallOk ? "true" : "false", ok ? "true" : "false", edidVec.size());
+            return WPEFramework::Core::ERROR_GENERAL;
+        }
+        return WPEFramework::Core::ERROR_NONE;
     }
 
     void aidlTerm()
     {
+        // Must happen before taking m_aidlMutex: the writer itself takes m_aidlMutex.
+        hal::edid::HdmiInEdidAudioPolicy::Instance().ClearWriter();
         std::lock_guard<std::mutex> lk(m_aidlMutex);
         if (m_aidlHdmiMgr && m_aidlServiceDeathRecipient) {
             android::IInterface::asBinder(m_aidlHdmiMgr)->unlinkToDeath(m_aidlServiceDeathRecipient);
@@ -1295,7 +1362,6 @@ public:
         }
 
         sp<IHDMIInput> hi;
-        sp<IHDMIInputController> ctrl;
         {
             std::lock_guard<std::mutex> lk(m_aidlMutex);
             auto it = m_aidlPorts.find((int)hdmiPort);
@@ -1303,8 +1369,7 @@ public:
                 DSLOG_ERR("SetHDMIEdidVersion: missing HDMI input or controller for port=%d", (int)hdmiPort);
                 return WPEFramework::Core::ERROR_GENERAL;
             }
-            hi   = it->second.hdmiInput;
-            ctrl = it->second.controller;
+            hi = it->second.hdmiInput;
         }
         Capabilities caps;
         const bool capabilitiesOk = hi->getCapabilities(&caps).isOk();
@@ -1317,19 +1382,8 @@ public:
             return WPEFramework::Core::ERROR_UNAVAILABLE;
         }
 
-        std::vector<uint8_t> edidVec;
-        bool ok = false;
-        const bool defaultEdidCallOk = hi->getDefaultEDID(aidlVersion, &edidVec, &ok).isOk();
-        if (!defaultEdidCallOk || !ok || edidVec.size() < 128) {
-            DSLOG_ERR("SetHDMIEdidVersion: getDefaultEDID failed for port=%d, version=%d (callOk=%s, resultOk=%s, size=%zu)",
-                   (int)hdmiPort, (int)ver, defaultEdidCallOk ? "true" : "false", ok ? "true" : "false", edidVec.size());
-            return WPEFramework::Core::ERROR_GENERAL;
-        }
-        ok = false;
-        const bool setEdidCallOk = ctrl->setEDID(edidVec, &ok).isOk();
-        if (!setEdidCallOk || !ok) {
-            DSLOG_ERR("SetHDMIEdidVersion: setEDID failed for port=%d, version=%d (callOk=%s, resultOk=%s, size=%zu)",
-                   (int)hdmiPort, (int)ver, setEdidCallOk ? "true" : "false", ok ? "true" : "false", edidVec.size());
+        if (aidlWriteEdid((int)hdmiPort, aidlVersion) != WPEFramework::Core::ERROR_NONE) {
+            DSLOG_ERR("SetHDMIEdidVersion: EDID write failed for port=%d, version=%d", (int)hdmiPort, (int)ver);
             return WPEFramework::Core::ERROR_GENERAL;
         }
 

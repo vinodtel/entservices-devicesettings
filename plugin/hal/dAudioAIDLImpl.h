@@ -26,6 +26,8 @@
 #include <com/rdk/hal/audiomixer/IAudioOutputPort.h>
 #include <com/rdk/hal/audiomixer/IAudioOutputPortController.h>
 #include <com/rdk/hal/audiomixer/IDolbyMs12_2_6_Dap.h>
+#include <com/rdk/hal/audiodecoder/IAudioDecoderManager.h>
+#include <com/rdk/hal/audiosink/IAudioSinkManager.h>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -34,6 +36,9 @@ class dAudioAIDLImpl : public hal::dAudio::IPlatform {
 public:
     dAudioAIDLImpl();
     explicit dAudioAIDLImpl(android::sp<com::rdk::hal::audiomixer::IAudioMixerManager> manager);
+    dAudioAIDLImpl(android::sp<com::rdk::hal::audiomixer::IAudioMixerManager> manager,
+        android::sp<com::rdk::hal::audiodecoder::IAudioDecoderManager> decoderManager,
+        android::sp<com::rdk::hal::audiosink::IAudioSinkManager> sinkManager);
     ~dAudioAIDLImpl() override;
     dAudioAIDLImpl(const dAudioAIDLImpl&) = delete;
     dAudioAIDLImpl& operator=(const dAudioAIDLImpl&) = delete;
@@ -135,11 +140,17 @@ private:
     uint32_t ReadDefault(int32_t handle, const std::string& property, int32_t& value);
     uint32_t Persist(const std::string& key, const std::string& value);
     std::string ProfileProperty(const std::string& property) const;
+    uint32_t ReadAtmosSupport(int32_t handle, bool& advertised, bool& supported) const;
+    std::vector<com::rdk::hal::audiodecoder::Codec> DecoderCodecs() const;
+    bool SinkSupportsAtmos() const;
+    bool HasMs12(int32_t handle) const;
 
     mutable std::mutex _adminLock;
     std::mutex _initLock;
     mutable std::recursive_mutex _persistenceLock;
     android::sp<com::rdk::hal::audiomixer::IAudioMixerManager> _manager;
+    android::sp<com::rdk::hal::audiodecoder::IAudioDecoderManager> _decoderManager;
+    android::sp<com::rdk::hal::audiosink::IAudioSinkManager> _sinkManager;
     std::vector<std::shared_ptr<Device>> _devices;
     std::shared_ptr<Events> _events;
     bool _initialized;

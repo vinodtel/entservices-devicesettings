@@ -23,6 +23,7 @@
 #include <com/rdk/hal/audiomixer/BnAudioOutputPortControllerListener.h>
 #include <com/rdk/hal/audiomixer/ConnectionState.h>
 #include <com/rdk/hal/audiomixer/Property.h>
+#include "utils/HdmiInEdidAudioPolicy.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -30,6 +31,8 @@
 
 namespace Mixer = com::rdk::hal::audiomixer;
 namespace Decoder = com::rdk::hal::audiodecoder;
+namespace Sink = com::rdk::hal::audiosink;
+using EdidPolicy = hal::edid::HdmiInEdidAudioPolicy;
 using PropertyValue = com::rdk::hal::PropertyValue;
 using Value = PropertyValue::Value;
 using Property = Mixer::OutputPortProperty;
@@ -173,8 +176,15 @@ public:
                 && volume >= 0 && volume <= 100 && callbacks.OnAudioLevelChanged) {
                 callbacks.OnAudioLevelChanged(static_cast<float>(volume));
             }
+        } else if (property == Property::DOLBY_ATMOS_SUPPORT) {
+            // Boolean sink capability: the DD+ stream tier cannot be represented (#881).
+            bool supported;
+            if (Extract<Value::booleanValue>(value, supported) == WPEFramework::Core::ERROR_NONE
+                && callbacks.OnDolbyAtmosCapabilitiesChanged) {
+                callbacks.OnDolbyAtmosCapabilitiesChanged(supported ? AudioInterface::AUDIO_DOLBY_ATMOS_METADATA
+                    : AudioInterface::AUDIO_DOLBY_ATMOS_NOT_SUPPORTED, supported);
+            }
         }
-        // DOLBY_ATMOS_SUPPORT is not the legacy granular connected-sink capability event (#881).
         return android::binder::Status::ok();
     }
 private:
@@ -263,7 +273,12 @@ struct dAudioAIDLImpl::Device {
 dAudioAIDLImpl::dAudioAIDLImpl() : dAudioAIDLImpl(nullptr) {}
 
 dAudioAIDLImpl::dAudioAIDLImpl(android::sp<Mixer::IAudioMixerManager> manager)
-    : _manager(std::move(manager)), _events(std::make_shared<Events>()), _initialized(false) {}
+    : dAudioAIDLImpl(std::move(manager), nullptr, nullptr) {}
+
+dAudioAIDLImpl::dAudioAIDLImpl(android::sp<Mixer::IAudioMixerManager> manager,
+    android::sp<Decoder::IAudioDecoderManager> decoderManager, android::sp<Sink::IAudioSinkManager> sinkManager)
+    : _manager(std::move(manager)), _decoderManager(std::move(decoderManager)), _sinkManager(std::move(sinkManager))
+    , _events(std::make_shared<Events>()), _initialized(false) {}
 
 dAudioAIDLImpl::~dAudioAIDLImpl()
 {
@@ -306,6 +321,22 @@ void dAudioAIDLImpl::InitialiseHAL()
             return;
         }
         android::ProcessState::self()->startThreadPool();
+        // Decoder and sink managers only refine capability reporting; they are optional.
+        std::lock_guard<std::mutex> guard(_adminLock);
+        if (_decoderManager == nullptr) {
+            _decoderManager = android::interface_cast<Decoder::IAudioDecoderManager>(
+                manager->checkService(android::String16(Decoder::IAudioDecoderManager::serviceName().c_str())));
+            if (_decoderManager == nullptr) {
+                DSLOG_WARN("Audio decoder AIDL service unavailable; decoder capabilities not reported");
+            }
+        }
+        if (_sinkManager == nullptr) {
+            _sinkManager = android::interface_cast<Sink::IAudioSinkManager>(
+                manager->checkService(android::String16(Sink::IAudioSinkManager::serviceName().c_str())));
+            if (_sinkManager == nullptr) {
+                DSLOG_WARN("Audio sink AIDL service unavailable; sink platform capabilities not reported");
+            }
+        }
     }
     std::vector<Mixer::IAudioMixer::Id> mixerIds;
     if (Result(mixerManager->getAudioMixerIds(&mixerIds), "getAudioMixerIds") != WPEFramework::Core::ERROR_NONE) {
@@ -817,6 +848,71 @@ uint32_t dAudioAIDLImpl::EnableARC(int32_t handle, AudioInterface::AudioARCStatu
     return EnableAudioPort(handle, status.status);
 }
 
+uint32_t dAudioAIDLImpl::ReadAtmosSupport(int32_t handle, bool& advertised, bool& supported) const
+{
+    advertised = false;
+    supported = false;
+    auto device = FindDevice(handle);
+    if (!device) {
+        return WPEFramework::Core::ERROR_BAD_REQUEST;
+    }
+    if (std::find(device->caps.supportedProperties.begin(), device->caps.supportedProperties.end(), Property::DOLBY_ATMOS_SUPPORT)
+        == device->caps.supportedProperties.end()) {
+        return WPEFramework::Core::ERROR_NONE;
+    }
+    advertised = true;
+    PropertyValue value;
+    auto status = ReadProperty(handle, Property::DOLBY_ATMOS_SUPPORT, value);
+    return status == WPEFramework::Core::ERROR_NONE ? Extract<Value::booleanValue>(value, supported) : status;
+}
+
+std::vector<Decoder::Codec> dAudioAIDLImpl::DecoderCodecs() const
+{
+    android::sp<Decoder::IAudioDecoderManager> manager;
+    {
+        std::lock_guard<std::mutex> guard(_adminLock);
+        manager = _decoderManager;
+    }
+    std::vector<Decoder::Codec> codecs;
+    if (manager == nullptr) {
+        return codecs;
+    }
+    std::vector<Decoder::IAudioDecoder::Id> ids;
+    if (Result(manager->getAudioDecoderIds(&ids), "getAudioDecoderIds") != WPEFramework::Core::ERROR_NONE) {
+        return codecs;
+    }
+    for (const auto& id : ids) {
+        android::sp<Decoder::IAudioDecoder> decoder;
+        Decoder::Capabilities caps;
+        if (Result(manager->getAudioDecoder(id, &decoder), "getAudioDecoder") != WPEFramework::Core::ERROR_NONE || decoder == nullptr
+            || Result(decoder->getCapabilities(&caps), "get audio decoder capabilities") != WPEFramework::Core::ERROR_NONE) {
+            continue;
+        }
+        codecs.insert(codecs.end(), caps.supportedCodecs.begin(), caps.supportedCodecs.end());
+    }
+    return codecs;
+}
+
+bool dAudioAIDLImpl::SinkSupportsAtmos() const
+{
+    android::sp<Sink::IAudioSinkManager> manager;
+    {
+        std::lock_guard<std::mutex> guard(_adminLock);
+        manager = _sinkManager;
+    }
+    Sink::PlatformCapabilities caps;
+    return manager != nullptr
+        && Result(manager->getPlatformCapabilities(&caps), "get audio sink platform capabilities") == WPEFramework::Core::ERROR_NONE
+        && caps.supportsDolbyAtmos;
+}
+
+bool dAudioAIDLImpl::HasMs12(int32_t handle) const
+{
+    auto device = FindDevice(handle);
+    return device && std::find(device->caps.supportedAQProcessors.begin(), device->caps.supportedAQProcessors.end(),
+        Mixer::AQProcessor::DOLBY_MS12_2_6) != device->caps.supportedAQProcessors.end();
+}
+
 uint32_t dAudioAIDLImpl::GetAudioCapabilities(int32_t handle, int32_t& capabilities)
 {
     auto device = FindDevice(handle);
@@ -831,25 +927,26 @@ uint32_t dAudioAIDLImpl::GetAudioCapabilities(int32_t handle, int32_t& capabilit
             result |= AudioInterface::AUDIO_CAPS_DOLBY_DIGITAL_PLUS;
         }
     }
-    if (std::find(device->caps.supportedAQProcessors.begin(), device->caps.supportedAQProcessors.end(),
-            Mixer::AQProcessor::DOLBY_MS12_2_6) != device->caps.supportedAQProcessors.end()) {
+    for (auto codec : DecoderCodecs()) {
+        if (codec == Decoder::Codec::DOLBY_AC3) {
+            result |= AudioInterface::AUDIO_CAPS_DOLBY_DIGITAL;
+        } else if (codec == Decoder::Codec::DOLBY_AC3_PLUS) {
+            result |= AudioInterface::AUDIO_CAPS_DOLBY_DIGITAL_PLUS;
+        } else if (codec == Decoder::Codec::DOLBY_AC3_PLUS_JOC) {
+            result |= AudioInterface::AUDIO_CAPS_DOLBY_DIGITAL_PLUS | AudioInterface::AUDIO_CAPS_ATMOS;
+        }
+    }
+    if (HasMs12(handle)) {
         result |= AudioInterface::AUDIO_CAPS_MS12;
     }
-    if (std::find(device->caps.supportedProperties.begin(), device->caps.supportedProperties.end(), Property::DOLBY_ATMOS_SUPPORT)
-        != device->caps.supportedProperties.end()) {
-        PropertyValue value;
-        auto status = ReadProperty(handle, Property::DOLBY_ATMOS_SUPPORT, value);
-        bool atmos;
-        if (status != WPEFramework::Core::ERROR_NONE) {
-            return status;
-        }
-        status = Extract<Value::booleanValue>(value, atmos);
-        if (status != WPEFramework::Core::ERROR_NONE) {
-            return status;
-        }
-        if (atmos) {
-            result |= AudioInterface::AUDIO_CAPS_ATMOS;
-        }
+    bool advertised;
+    bool atmos;
+    auto status = ReadAtmosSupport(handle, advertised, atmos);
+    if (status != WPEFramework::Core::ERROR_NONE) {
+        return status;
+    }
+    if (atmos || SinkSupportsAtmos()) {
+        result |= AudioInterface::AUDIO_CAPS_ATMOS;
     }
     capabilities = result;
     return WPEFramework::Core::ERROR_NONE;
@@ -866,6 +963,7 @@ uint32_t dAudioAIDLImpl::GetAudioMS12Capabilities(int32_t handle, int32_t& capab
     result = Result(dap->getCapabilities(&caps), __func__);
     if (result == WPEFramework::Core::ERROR_NONE) {
         capabilities = AudioInterface::AUDIO_MS12_CAPABILITIES_NONE;
+        if (caps.supportsVolumeModelerEnabled) capabilities |= AudioInterface::AUDIO_MS12_CAPABILITIES_DOLBYVOLUME;
         if (caps.supportsIntelligentEqualizerMode) capabilities |= AudioInterface::AUDIO_MS12_CAPABILITIES_INTELLIGENT_EQUALIZER;
         if (caps.supportsDialogueEnhancer) capabilities |= AudioInterface::AUDIO_MS12_CAPABILITIES_DIALOG_ENHANCER;
         if (caps.supportsVolumeLeveller) capabilities |= AudioInterface::AUDIO_MS12_CAPABILITIES_VOLUME_LEVELLER;
@@ -1241,26 +1339,154 @@ uint32_t dAudioAIDLImpl::GetAudioCompression(int32_t handle, int32_t&)
 { return Unsupported(handle, __func__, "0-10 compression has no AIDL equivalent (#883)"); }
 uint32_t dAudioAIDLImpl::SetAudioCompression(int32_t handle, int32_t)
 { return Unsupported(handle, __func__, "0-10 compression has no AIDL equivalent (#883)"); }
-uint32_t dAudioAIDLImpl::SetAudioDolbyVolumeMode(int32_t handle, bool)
-{ return Unsupported(handle, __func__, "VolumeModeler interpretation remains provisional (#839)"); }
-uint32_t dAudioAIDLImpl::GetAudioDolbyVolumeMode(int32_t handle, bool&)
-{ return Unsupported(handle, __func__, "VolumeModeler interpretation remains provisional (#839)"); }
+uint32_t dAudioAIDLImpl::SetAudioDolbyVolumeMode(int32_t handle, bool enable)
+{
+    android::sp<Dap> dap;
+    auto result = GetDap(handle, &DapCaps::supportsVolumeModelerEnabled, dap);
+    return result == WPEFramework::Core::ERROR_NONE ? Result(dap->setVolumeModelerEnabled(enable), __func__) : result;
+}
+
+uint32_t dAudioAIDLImpl::GetAudioDolbyVolumeMode(int32_t handle, bool& enabled)
+{
+    android::sp<Dap> dap;
+    auto result = GetDap(handle, &DapCaps::supportsVolumeModelerEnabled, dap);
+    return result == WPEFramework::Core::ERROR_NONE ? Result(dap->getVolumeModelerEnabled(&enabled), __func__) : result;
+}
+
 uint32_t dAudioAIDLImpl::GetAudioLEConfig(int32_t handle, bool&)
 { return Unsupported(handle, __func__, "LE is not post-gain (#839)"); }
 uint32_t dAudioAIDLImpl::EnableAudioLEConfig(int32_t handle, bool)
 { return Unsupported(handle, __func__, "LE is not post-gain (#839)"); }
-uint32_t dAudioAIDLImpl::GetAudioSinkDeviceAtmosCapability(int32_t handle, DolbyAtmosCapability&)
-{ return Unsupported(handle, __func__, "boolean Atmos support cannot distinguish DD+ stream from metadata (#881)"); }
-uint32_t dAudioAIDLImpl::SetAudioAtmosOutputMode(int32_t handle, bool)
-{ return Unsupported(handle, __func__, "requires HDMI input EDID transformation, not Atmos lock (#865)"); }
-uint32_t dAudioAIDLImpl::SetSAD(int32_t handle, const uint8_t[], uint8_t)
-{ return Unsupported(handle, __func__, "requires HDMI input EDID transformation and checksum policy (#865)"); }
+uint32_t dAudioAIDLImpl::GetAudioSinkDeviceAtmosCapability(int32_t handle, DolbyAtmosCapability& capability)
+{
+    bool advertised;
+    bool supported;
+    auto result = ReadAtmosSupport(handle, advertised, supported);
+    if (result != WPEFramework::Core::ERROR_NONE) {
+        return result;
+    }
+    if (!advertised) {
+        return Unsupported(handle, __func__, "DOLBY_ATMOS_SUPPORT not advertised by output port");
+    }
+    // Lossy: AIDL reports a boolean, so AUDIO_DOLBY_ATMOS_DDPLUS_STREAM is never reported (#881).
+    capability = supported ? AudioInterface::AUDIO_DOLBY_ATMOS_METADATA : AudioInterface::AUDIO_DOLBY_ATMOS_NOT_SUPPORTED;
+    return WPEFramework::Core::ERROR_NONE;
+}
+
+uint32_t dAudioAIDLImpl::SetAudioAtmosOutputMode(int32_t handle, bool enable)
+{
+    if (!FindDevice(handle)) {
+        return WPEFramework::Core::ERROR_BAD_REQUEST;
+    }
+    bool attempted = false;
+
+    // Atmos lock on the port's MS12 DAP, when advertised.
+    android::sp<Dap> dap;
+    bool previousLock = false;
+    bool lockApplied = false;
+    if (HasMs12(handle)) {
+        auto result = GetDap(handle, &DapCaps::supportsAtmosLock, dap);
+        if (result == WPEFramework::Core::ERROR_NONE) {
+            attempted = true;
+            Result(dap->getAtmosLock(&previousLock), "getAtmosLock");
+            result = Result(dap->setAtmosLock(enable), "setAtmosLock");
+            if (result != WPEFramework::Core::ERROR_NONE) {
+                return result;
+            }
+            lockApplied = true;
+        } else if (result != WPEFramework::Core::ERROR_NOT_SUPPORTED) {
+            return result;
+        }
+    }
+
+    // On TVs, advertise or hide Atmos on the HDMI inputs' EDID.
+    auto& policy = EdidPolicy::Instance();
+    if (policy.HasWriter()) {
+        attempted = true;
+        const bool previous = policy.IsAtmosEnabled();
+        policy.SetAtmosEnabled(enable);
+        if (!policy.Reapply()) {
+            DSLOG_ERR("%s: failed to apply HDMI input EDID, reverting", __func__);
+            policy.SetAtmosEnabled(previous);
+            policy.Reapply();
+            if (lockApplied) {
+                Result(dap->setAtmosLock(previousLock), "restore Atmos lock");
+            }
+            return WPEFramework::Core::ERROR_GENERAL;
+        }
+    }
+
+    if (!attempted) {
+        return Unsupported(handle, __func__, "no DAP Atmos lock and no HDMI input EDID owner");
+    }
+    DSLOG_INFO("%s: handle=%d enable=%d", __func__, handle, enable);
+    return WPEFramework::Core::ERROR_NONE;
+}
+
+uint32_t dAudioAIDLImpl::SetSAD(int32_t handle, const uint8_t sadList[], uint8_t count)
+{
+    auto device = FindDevice(handle);
+    if (!device) {
+        return WPEFramework::Core::ERROR_BAD_REQUEST;
+    }
+    if (device->type != AudioPortType::AUDIO_PORT_TYPE_HDMIARC) {
+        DSLOG_ERR("%s: handle=%d is not an HDMI ARC port", __func__, handle);
+        return WPEFramework::Core::ERROR_BAD_REQUEST;
+    }
+    // sadList is the packed CTA-861 Short Audio Descriptors (3 bytes each).
+    if ((count > 0 && sadList == nullptr) || (count % EdidPolicy::kSadSize) != 0 || count > EdidPolicy::kMaxDataBlockPayload) {
+        return Invalid(__func__);
+    }
+    auto& policy = EdidPolicy::Instance();
+    if (!policy.HasWriter()) {
+        return Unsupported(handle, __func__, "no HDMI input EDID owner (non-TV or legacy HDMI input backend)");
+    }
+    bool hadOverride;
+    std::vector<uint8_t> previous;
+    policy.GetSadOverride(hadOverride, previous);
+    std::vector<uint8_t> sads(sadList, sadList + count);
+    if (!policy.SetSadOverride(sads)) {
+        return Invalid(__func__);
+    }
+    if (!policy.Reapply()) {
+        DSLOG_ERR("%s: failed to apply HDMI input EDID, reverting", __func__);
+        policy.SetSadOverride(hadOverride ? previous : std::vector<uint8_t>());
+        policy.Reapply();
+        return WPEFramework::Core::ERROR_GENERAL;
+    }
+    DSLOG_INFO("%s: handle=%d applied %u SADs", __func__, handle, static_cast<unsigned>(count / EdidPolicy::kSadSize));
+    return WPEFramework::Core::ERROR_NONE;
+}
+
 uint32_t dAudioAIDLImpl::GetSupportedARCTypes(int32_t handle, int32_t&)
 { return Unsupported(handle, __func__, "no equivalent ARC/eARC capability enumeration"); }
 uint32_t dAudioAIDLImpl::IsAudioMSDecoded(int32_t handle, bool&)
 { return Unsupported(handle, __func__, "MS11 is deprecated"); }
-uint32_t dAudioAIDLImpl::IsAudioMS12Decoded(int32_t handle, bool&)
-{ return Unsupported(handle, __func__, "MS12 decode support cannot be inferred from DAP or Atmos output support"); }
+uint32_t dAudioAIDLImpl::IsAudioMS12Decoded(int32_t handle, bool& decoded)
+{
+    if (!FindDevice(handle)) {
+        return WPEFramework::Core::ERROR_BAD_REQUEST;
+    }
+    decoded = false;
+    if (HasMs12(handle)) {
+        for (auto codec : DecoderCodecs()) {
+            switch (codec) {
+            case Decoder::Codec::DOLBY_AC3:
+            case Decoder::Codec::DOLBY_AC3_PLUS:
+            case Decoder::Codec::DOLBY_AC3_PLUS_JOC:
+            case Decoder::Codec::DOLBY_AC4:
+            case Decoder::Codec::DOLBY_MAT:
+            case Decoder::Codec::DOLBY_MAT2:
+            case Decoder::Codec::DOLBY_TRUEHD:
+                decoded = true;
+                break;
+            default:
+                break;
+            }
+        }
+    }
+    return WPEFramework::Core::ERROR_NONE;
+}
 uint32_t dAudioAIDLImpl::SetAudioDelayOffset(int32_t handle, uint32_t)
 { return Unsupported(handle, __func__, "delay offset has no confirmed AIDL mapping"); }
 uint32_t dAudioAIDLImpl::GetAudioDelayOffset(int32_t handle, uint32_t&)

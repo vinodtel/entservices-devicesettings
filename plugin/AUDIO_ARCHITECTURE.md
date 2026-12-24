@@ -21,16 +21,19 @@ flowchart TB
     Thunder[Thunder Core]
     Audio_Service[Audio Service]
 
+    subgraph RDKV[Legacy RDK-V HAL]
+        DSHAL[dsAudio APIs]
+    end
+
     subgraph Plugin[DeviceSettings plugin process]
         DS[DeviceSettings/Audio]
         Factory{isAIDLServiceAvailable?}
         Legacy[dAudioImpl]
         AIDL[dAudioAIDLImpl]
-        Persistence[HostPersistence]
     end
 
-    subgraph RDKV[Legacy RDK-V HAL]
-        DSHAL[dsAudio APIs]
+    subgraph Persistence[Host Persistence]
+        Persist[HostPersistence]
     end
 
     subgraph Polaris[Polaris AIDL services]
@@ -76,8 +79,13 @@ The table describes backend behavior after successful initialization. Legacy ava
 | Exchange operation | Facade operation | AIDL mapping | Legacy mapping |
 | --- | --- | --- | --- |
 | Get audio port handle | `GetAudioPort(type, index)` | Adapter-local lookup after mixer/output-port enumeration | `dsGetAudioPort()` |
-| Get audio capabilities | `GetAudioCapabilities()` | Output formats, advertised AQ processors, and optional `DOLBY_ATMOS_SUPPORT` | `dsGetAudioCapabilities()` |
-| Get MS12 control capabilities | `GetAudioMS12Capabilities()` | `IDolbyMs12_2_6_Dap::getCapabilities()` | `dsGetMS12Capabilities()` |
+| Get audio capabilities | `GetAudioCapabilities()` | Output formats, `IAudioDecoder::getCapabilities().supportedCodecs` (AC3, AC3+, AC3+ JOC), `IAudioSinkManager::getPlatformCapabilities().supportsDolbyAtmos`, advertised AQ processors, and optional `DOLBY_ATMOS_SUPPORT` | `dsGetAudioCapabilities()` |
+| Get MS12 control capabilities | `GetAudioMS12Capabilities()` | `IDolbyMs12_2_6_Dap::getCapabilities()`; `supportsVolumeModelerEnabled` reports `DOLBYVOLUME` | `dsGetMS12Capabilities()` |
+| Query MS12 decode | `IsAudioMS12Decoded()` | Port advertises `DOLBY_MS12_2_6` and an audio decoder supports a Dolby codec | `dsIsAudioMS12Decode()` |
+| Set/get Dolby Volume | `SetAudioDolbyVolumeMode()` / `GetAudioDolbyVolumeMode()` | `IDolbyMs12_2_6_Dap::set/getVolumeModelerEnabled()`, gated by `supportsVolumeModelerEnabled` | `dsSetDolbyVolumeMode()` / `dsGetDolbyVolumeMode()` |
+| Get sink Atmos capability | `GetAudioSinkDeviceAtmosCapability()` | Output-port `DOLBY_ATMOS_SUPPORT`: true -> `AUDIO_DOLBY_ATMOS_METADATA`, false -> `AUDIO_DOLBY_ATMOS_NOT_SUPPORTED` (DD+ stream tier is not representable) | `dsGetSinkDeviceAtmosCapability()` |
+| Set Atmos output mode | `SetAudioAtmosOutputMode()` | `IDolbyMs12_2_6_Dap::setAtmosLock()` when `supportsAtmosLock`, plus HDMI-input EDID policy (Atmos bit of E-AC-3/MAT SADs) when an EDID owner is registered | `dsSetAudioAtmosOutputMode()` |
+| Set SAD list | `SetSAD()` | HDMI ARC handles only; packed 3-byte CTA-861 SADs (at most 10) replace the Audio Data Block of the HDMI-input EDID | `dsAudioSetSAD()` |
 | Get current content format | `GetAudioFormat()` | `IAudioMixer::getCurrentSourceCodecs()` | `dsGetAudioFormat()` |
 | Get output encoding | `GetAudioEncoding()` | `OUTPUT_FORMAT` mapped to PCM, AC3, or EAC3 where representable | Legacy stereo-mode/encoding conversion |
 | Set/get volume | `SetAudioLevel()` / `GetAudioLevel()` | Output-port `VOLUME`, integer 0-100; fractional writes rounded | `dsSetAudioLevel()` / `dsGetAudioLevel()` |
@@ -105,7 +113,17 @@ The table describes backend behavior after successful initialization. Legacy ava
 - Stereo mappings are `STEREO` -> `PCM_STEREO`, `SURROUND` -> `PCM_MULTICHANNEL`, `PASSTHROUGH` -> `PASSTHROUGH`, `DD` -> `AC3`, and `DDPLUS` -> `EAC3`. AUTO is queried separately.
 - An empty current-codec list produces `AUDIO_FORMAT_NONE`; different simultaneous codecs cannot be represented by one legacy format and return unsupported.
 - EAC3 JOC maps to EAC3 Atmos. TrueHD, MAT/MAT2, and AC4 codecs alone do not prove active Atmos metadata and are not promoted to Atmos variants.
-- General capability bits describe advertised output support, not proof of MS12 decoder support.
+- Capability bits combine output-port formats with decoder and sink platform capabilities. The decoder and sink managers are optional; when unavailable, only output-port information is reported.
+
+### HDMI-Input EDID Audio Policy
+
+`SetAudioAtmosOutputMode()` and `SetSAD()` change the EDID advertised on the TV's HDMI inputs. AIDL allows only one controller per HDMI input, and `dHdmiInAIDLImpl` already owns them, so DS-Audio does not open HDMI-input controllers itself.
+
+- `hal/utils/HdmiInEdidAudioPolicy.h` holds the runtime policy: an Atmos-enabled flag and an optional SAD override. The policy is not persisted, matching the legacy behavior.
+- `dHdmiInAIDLImpl` registers itself as the EDID writer after initialization and unregisters during teardown. Every EDID write, including `SetHDMIEdidVersion()`, fetches `getDefaultEDID()`, applies the policy, and calls `IHDMIInputController::setEDID()`.
+- The policy edits each CTA-861 extension block: it replaces or inserts the Audio Data Block for a SAD override, rebuilding the data-block collection and preserving DTDs; when Atmos is disabled it clears byte 3 bit 0 of E-AC-3 (code 10) and MAT (code 12) SADs. It then recomputes the block checksum.
+- If no EDID owner is registered (non-TV profile or legacy HDMI-input backend), `SetSAD()` returns `Core::ERROR_NOT_SUPPORTED`. `SetAudioAtmosOutputMode()` returns it only when neither the EDID path nor the DAP Atmos lock is available.
+- If an EDID write fails, the previous policy and Atmos lock are restored and `Core::ERROR_GENERAL` is returned.
 
 ### Unsupported AIDL Operations
 
@@ -114,14 +132,12 @@ These entry points return `Core::ERROR_NOT_SUPPORTED`; the adapter does not fall
 | Operation group | Current limitation |
 | --- | --- |
 | Compression enums, compression levels 0-10, and supported compression enumeration | No confirmed equivalent; DRC LINE/RF is a different control. |
-| Dolby Volume and LE configuration | VolumeModeler and post-gain interpretations are not confirmed legacy equivalents. |
+| LE configuration | Post-gain is not a confirmed LE equivalent (#839). |
 | Gain | Playback sink selection/coordination is not implemented. |
 | Associated audio mixing and primary/secondary languages | Active playback decoder selection and its write controller are not supplied to this adapter. |
 | Fader writes and mixer-input levels | Playback mixer controller ownership and input-routing policy are not implemented. |
-| Granular sink Atmos capability | Boolean output Atmos support cannot distinguish DD+ stream capability from Atmos metadata capability. |
-| Atmos-output mode and SAD updates | Require HDMI-input EDID transformation and checksum policy, not an Atmos-lock setter. |
 | Supported ARC types | No direct legacy ARC/eARC capability-enumeration equivalent is implemented. |
-| MS11/MS12 decode identification | MS11 is deprecated; MS12 decode support is not inferred from output DAP or Atmos support. |
+| MS11 decode identification | MS11 is deprecated. |
 | Delay offsets | No confirmed separate AIDL offset mapping. |
 | MONO/UNKNOWN stereo modes | No confirmed output-format mapping; AUTO also has no single legacy stereo-mode readback. |
 | Arbitrary MS12 settings overrides | Middleware profile-override schema is not implemented as an AIDL property. |
@@ -132,7 +148,7 @@ These entry points return `Core::ERROR_NOT_SUPPORTED`; the adapter does not fall
 | --- | --- | --- |
 | `OnAudioOutHotPlug` | `IAudioOutputPortListener::onPropertyChanged(CONNECTION_STATE)` for settled connected/disconnected values | `dsAudioOutRegisterConnectCB()` callback |
 | `OnAudioFormatUpdate` | `IAudioMixerEventListener::onInputCodecChanged()` with codec conversion | `dsAudioFormatUpdateRegisterCB()` callback |
-| `OnDolbyAtmosCapabilitiesChanged` | Not emitted: output boolean Atmos support is not the legacy granular event | `dsAudioAtmosCapsChangeRegisterCB()` callback |
+| `OnDolbyAtmosCapabilitiesChanged` | Output-port `DOLBY_ATMOS_SUPPORT` change, reported as `AUDIO_DOLBY_ATMOS_METADATA`/`AUDIO_DOLBY_ATMOS_NOT_SUPPORTED` with the boolean status | `dsAudioAtmosCapsChangeRegisterCB()` callback |
 | `OnAudioPortStateChanged` | Successful adapter initialization reports `AUDIO_PORT_STATE_INITIALIZED` | Legacy initialization notification helper |
 | `OnAudioLevelChanged` | Output-port `VOLUME` property change | Legacy volume-setting notification helper |
 | `OnAudioModeEvent` | Representable `OUTPUT_FORMAT` property change, through `Audio::OnAudioModeChanged()` | Legacy stereo-mode notification helper |
